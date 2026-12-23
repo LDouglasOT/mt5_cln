@@ -30,7 +30,7 @@ class _HomePageState extends State<HomePage> {
         listenable: market,
         builder: (context, _) => Scaffold(
           appBar: AppBar(
-            backgroundColor: ink,
+            backgroundColor: Colors.black,
             title: Text(['Quotes', 'Chart', 'Trade', 'History', 'Messages'][tab]),
 
           ),
