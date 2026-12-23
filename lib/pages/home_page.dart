@@ -55,10 +55,14 @@ class _HomePageState extends State<HomePage> {
         ),
         1 => ChartPage(market),
         2 => TradePage(
-  market,
-  onDeposit: () { /* open your deposit screen */ },
-  onWithdraw: () { /* open your withdrawal screen */ },
-),
+          market,
+          onDeposit: () {
+            /* open your deposit screen */
+          },
+          onWithdraw: () {
+            /* open your withdrawal screen */
+          },
+        ),
         3 => HistoryPage(market),
         _ => MessagesPage(market),
       },

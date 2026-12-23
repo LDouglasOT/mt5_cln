@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../models/market.dart';
 import '../utils/format.dart';
 import '../utils/theme.dart';
@@ -9,8 +11,29 @@ const _white = Color(0xFFFFFFFF);
 const _blue = Color(0xFF3E95FF);
 const _teal = Color(0xFF21999E);
 const _red = Color(0xFFFF6250);
-const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const _frames = {'M1': 1, 'M5': 5, 'M15': 15, 'M30': 30, 'H1': 60, 'H4': 240, 'D1': 1440};
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+const _frames = {
+  'M1': 1,
+  'M5': 5,
+  'M15': 15,
+  'M30': 30,
+  'H1': 60,
+  'H4': 240,
+  'D1': 1440,
+};
 const _names = {
   'EURUSD': 'Euro vs US Dollar',
   'GBPUSD': 'Great Britain Pound vs US Dollar',
@@ -37,12 +60,15 @@ List<_Candle> _history(String key, int slot, double bid, int minutes) {
   var close = bid;
   for (var i = 0; i < 80; i++) {
     final open = close + (rnd.nextDouble() - .5) * 2 * size;
-    out.add(_Candle(
+    out.add(
+      _Candle(
         slot - i,
         open,
         math.max(open, close) + rnd.nextDouble() * size * .8,
         math.min(open, close) - rnd.nextDouble() * size * .8,
-        close));
+        close,
+      ),
+    );
     close = open;
   }
   return out.reversed.toList();
@@ -70,9 +96,10 @@ class _ChartPageState extends State<ChartPage> {
     return Expanded(
       child: FilledButton(
         style: FilledButton.styleFrom(
-            backgroundColor: buy ? up : down,
-            foregroundColor: ink,
-            padding: const EdgeInsets.all(12)),
+          backgroundColor: buy ? up : down,
+          foregroundColor: ink,
+          padding: const EdgeInsets.all(12),
+        ),
         onPressed: () => market.trade(buy),
         child: Text('${buy ? 'Buy' : 'Sell'} ${q.format(buy ? q.ask : q.bid)}'),
       ),
@@ -88,8 +115,15 @@ class _ChartPageState extends State<ChartPage> {
     final minutes = _frames[_frame]!;
 
     final n = DateTime.now();
-    final seconds = DateTime.utc(n.year, n.month, n.day, n.hour, n.minute, n.second)
-            .millisecondsSinceEpoch ~/
+    final seconds =
+        DateTime.utc(
+          n.year,
+          n.month,
+          n.day,
+          n.hour,
+          n.minute,
+          n.second,
+        ).millisecondsSinceEpoch ~/
         1000;
     final slot = seconds ~/ (minutes * 60);
 
@@ -122,54 +156,82 @@ class _ChartPageState extends State<ChartPage> {
         child: MediaQuery.withNoTextScaling(
           child: SafeArea(
             bottom: false,
-            child: Column(children: [
-              _header(),
-              Expanded(
-                child: Stack(children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _ChartPainter(candles, minutes, bid, ask,
-                          q.format(bid), countdown, (v) => q.format(v)),
-                    ),
-                  ),
-                  Positioned(
-                    left: 6,
-                    top: 10,
-                    child: PopupMenuButton<int>(
-                      tooltip: 'Change symbol',
-                      padding: EdgeInsets.zero,
-                      onSelected: (i) => market.select(quotes[i]),
-                      itemBuilder: (_) => [
-                        for (var i = 0; i < quotes.length; i++)
-                          PopupMenuItem(value: i, child: Text(quotes[i].symbol)),
-                      ],
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text.rich(TextSpan(
-                              style: const TextStyle(fontSize: 12, color: _white),
-                              children: [
-                                TextSpan(
-                                    text: '${q.symbol} ▾ ',
-                                    style: const TextStyle(
-                                        color: _blue, fontWeight: FontWeight.w700)),
-                                TextSpan(text: _frame),
-                              ])),
-                          Text(_names[q.symbol] ?? q.symbol,
-                              style: const TextStyle(fontSize: 12, color: _white)),
-                        ],
+            child: Column(
+              children: [
+                _header(),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(
+                          painter: _ChartPainter(
+                            candles,
+                            minutes,
+                            bid,
+                            ask,
+                            q.format(bid),
+                            countdown,
+                            (v) => q.format(v),
+                          ),
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        left: 6,
+                        top: 10,
+                        child: PopupMenuButton<int>(
+                          tooltip: 'Change symbol',
+                          padding: EdgeInsets.zero,
+                          onSelected: (i) => market.select(quotes[i]),
+                          itemBuilder: (_) => [
+                            for (var i = 0; i < quotes.length; i++)
+                              PopupMenuItem(
+                                value: i,
+                                child: Text(quotes[i].symbol),
+                              ),
+                          ],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text.rich(
+                                TextSpan(
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: _white,
+                                  ),
+                                  children: [
+                                    TextSpan(
+                                      text: '${q.symbol} ▾ ',
+                                      style: const TextStyle(
+                                        color: _blue,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    TextSpan(text: _frame),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                _names[q.symbol] ?? q.symbol,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: _white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Positioned(
+                        right: 19,
+                        bottom: 26,
+                        child: Icon(Icons.more_horiz, color: _white, size: 26),
+                      ),
+                    ],
                   ),
-                  const Positioned(
-                    right: 19,
-                    bottom: 26,
-                    child: Icon(Icons.more_horiz, color: _white, size: 26),
-                  ),
-                ]),
-              ),
-              if (_trading) _tradePanel(),
-            ]),
+                ),
+                if (_trading) _tradePanel(),
+              ],
+            ),
           ),
         ),
       ),
@@ -178,62 +240,92 @@ class _ChartPageState extends State<ChartPage> {
 
   Widget _header() {
     Widget slot(Widget child, VoidCallback? onTap, String tip) => Expanded(
-          child: Tooltip(
-            message: tip,
-            child: InkResponse(onTap: onTap ?? () {}, child: Center(child: child)),
-          ),
-        );
+      child: Tooltip(
+        message: tip,
+        child: InkResponse(
+          onTap: onTap ?? () {},
+          child: Center(child: child),
+        ),
+      ),
+    );
     Widget icon(int type) =>
         CustomPaint(size: const Size(26, 24), painter: _ToolIcon(type));
 
     return SizedBox(
       height: 60,
-      child: Row(children: [
-        slot(const Icon(Icons.menu, color: _white, size: 27), widget.onMenu, 'Menu'),
-        const Spacer(),
-        slot(icon(0), null, 'Crosshair'),
-        slot(icon(1), null, 'Indicators'),
-        Expanded(
-          child: PopupMenuButton<String>(
-            tooltip: 'Timeframe',
-            onSelected: (v) => setState(() => _frame = v),
-            itemBuilder: (_) =>
-                [for (final f in _frames.keys) PopupMenuItem(value: f, child: Text(f))],
-            child: Center(
-              child: Text(_frame,
+      child: Row(
+        children: [
+          slot(icon(0), null, 'Crosshair'),
+          slot(icon(1), null, 'Indicators'),
+          Expanded(
+            child: PopupMenuButton<String>(
+              tooltip: 'Timeframe',
+              onSelected: (v) => setState(() => _frame = v),
+              itemBuilder: (_) => [
+                for (final f in _frames.keys)
+                  PopupMenuItem(value: f, child: Text(f)),
+              ],
+              child: Center(
+                child: Text(
+                  _frame,
                   style: const TextStyle(
-                      color: _white, fontSize: 15, fontWeight: FontWeight.w700)),
+                    color: _white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
-        slot(icon(2), null, 'Sessions'),
-        slot(icon(3), () => setState(() => _trading = !_trading), 'Trade'),
-      ]),
+          slot(icon(2), null, 'Sessions'),
+          slot(icon(3), () => setState(() => _trading = !_trading), 'Trade'),
+        ],
+      ),
     );
   }
 
   Widget _tradePanel() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
             IconButton(
-                tooltip: 'Fewer lots',
-                onPressed: () => market.changeLots(-.01),
-                icon: const Icon(Icons.remove_circle_outline, color: _white)),
-            Text('${money(market.lots)} lots', style: const TextStyle(color: _white)),
+              tooltip: 'Fewer lots',
+              onPressed: () => market.changeLots(-.01),
+              icon: const Icon(Icons.remove_circle_outline, color: _white),
+            ),
+            Text(
+              '${money(market.lots)} lots',
+              style: const TextStyle(color: _white),
+            ),
             IconButton(
-                tooltip: 'More lots',
-                onPressed: () => market.changeLots(.01),
-                icon: const Icon(Icons.add_circle_outline, color: _white)),
-          ]),
-          Row(children: [_button(false), const SizedBox(width: 12), _button(true)]),
-        ]),
-      );
+              tooltip: 'More lots',
+              onPressed: () => market.changeLots(.01),
+              icon: const Icon(Icons.add_circle_outline, color: _white),
+            ),
+          ],
+        ),
+        Row(
+          children: [_button(false), const SizedBox(width: 12), _button(true)],
+        ),
+      ],
+    ),
+  );
 }
 
 class _ChartPainter extends CustomPainter {
-  _ChartPainter(this.candles, this.minutes, this.bid, this.ask, this.bidText,
-      this.countdown, this.format);
+  _ChartPainter(
+    this.candles,
+    this.minutes,
+    this.bid,
+    this.ask,
+    this.bidText,
+    this.countdown,
+    this.format,
+  );
   final List<_Candle> candles;
   final int minutes;
   final double bid, ask;
@@ -244,7 +336,10 @@ class _ChartPainter extends CustomPainter {
 
   void _text(Canvas canvas, String s, Offset at, {bool centre = false}) {
     final t = TextPainter(
-      text: TextSpan(text: s, style: const TextStyle(color: _white, fontSize: 11.5)),
+      text: TextSpan(
+        text: s,
+        style: const TextStyle(color: _white, fontSize: 11.5),
+      ),
       textDirection: TextDirection.ltr,
     )..layout();
     t.paint(canvas, at - Offset(centre ? t.width / 2 : 0, t.height / 2));
@@ -281,8 +376,16 @@ class _ChartPainter extends CustomPainter {
     // Horizontal grid and price labels.
     for (var gy = 27.0; gy < h; gy += 37.2) {
       _dashed(canvas, Offset(0, gy), Offset(w, gy));
-      _text(canvas, format(hi - (gy - 4) / (h - 7) * (hi - lo)), Offset(w + 4, gy));
-      canvas.drawLine(Offset(w, gy), Offset(w + 3, gy), Paint()..color = _white);
+      _text(
+        canvas,
+        format(hi - (gy - 4) / (h - 7) * (hi - lo)),
+        Offset(w + 4, gy),
+      );
+      canvas.drawLine(
+        Offset(w, gy),
+        Offset(w + 3, gy),
+        Paint()..color = _white,
+      );
     }
 
     // Vertical grid and time labels, continuing into the empty space.
@@ -292,12 +395,20 @@ class _ChartPainter extends CustomPainter {
         _dashed(canvas, Offset(x(i), 0), Offset(x(i), h));
       }
       if (slot % 12 == 3) {
-        final t = DateTime.fromMillisecondsSinceEpoch(slot * minutes * 60000, isUtc: true);
-        final time = '${'${t.hour}'.padLeft(2, '0')}:${'${t.minute}'.padLeft(2, '0')}';
+        final t = DateTime.fromMillisecondsSinceEpoch(
+          slot * minutes * 60000,
+          isUtc: true,
+        );
+        final time =
+            '${'${t.hour}'.padLeft(2, '0')}:${'${t.minute}'.padLeft(2, '0')}';
         canvas.save();
         canvas.clipRect(Rect.fromLTWH(0, h, w, _footer));
-        _text(canvas, '${t.day} ${_months[t.month - 1]} $time', Offset(x(i), h + 13),
-            centre: true);
+        _text(
+          canvas,
+          '${t.day} ${_months[t.month - 1]} $time',
+          Offset(x(i), h + 13),
+          centre: true,
+        );
         canvas.restore();
       }
     }
@@ -311,7 +422,14 @@ class _ChartPainter extends CustomPainter {
       canvas.drawLine(Offset(x(i), y(c.high)), Offset(x(i), y(c.low)), p);
       final top = math.min(y(c.open), y(c.close));
       canvas.drawRect(
-          Rect.fromLTWH(x(i) - 2.5, top, 5, math.max(1, (y(c.open) - y(c.close)).abs())), p);
+        Rect.fromLTWH(
+          x(i) - 2.5,
+          top,
+          5,
+          math.max(1, (y(c.open) - y(c.close)).abs()),
+        ),
+        p,
+      );
     }
 
     final border = Paint()
@@ -321,9 +439,20 @@ class _ChartPainter extends CustomPainter {
     canvas.drawLine(Offset(w, 0), Offset(w, h), border);
     canvas.drawLine(Offset(0, h), Offset(w, h), border);
 
-    canvas.drawLine(Offset(0, y(ask)), Offset(w, y(ask)), Paint()..color = _red);
-    canvas.drawLine(Offset(0, y(bid)), Offset(w, y(bid)), Paint()..color = _teal);
-    canvas.drawRect(Rect.fromLTWH(w + 2, y(ask) - 9, 61, 16), Paint()..color = _red);
+    canvas.drawLine(
+      Offset(0, y(ask)),
+      Offset(w, y(ask)),
+      Paint()..color = _red,
+    );
+    canvas.drawLine(
+      Offset(0, y(bid)),
+      Offset(w, y(bid)),
+      Paint()..color = _teal,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(w + 2, y(ask) - 9, 61, 16),
+      Paint()..color = _red,
+    );
     _text(canvas, format(ask), Offset(w + 6, y(ask) - 1));
     final top = math.min(y(bid) - 7, h - 33);
     canvas.drawRect(Rect.fromLTWH(w + 2, top, 61, 33), Paint()..color = _teal);
@@ -359,11 +488,12 @@ class _ToolIcon extends CustomPainter {
         line(0, 3, 0, 11);
       case 1:
         canvas.drawPath(
-            Path()
-              ..moveTo(-11, 7)
-              ..cubicTo(-5, -5, -2, -3, -1, 2)
-              ..cubicTo(1, 8, 5, -4, 11, -7),
-            p);
+          Path()
+            ..moveTo(-11, 7)
+            ..cubicTo(-5, -5, -2, -3, -1, 2)
+            ..cubicTo(1, 8, 5, -4, 11, -7),
+          p,
+        );
         line(1, -8, -3, 10);
         line(-4, -1, 4, -1);
       case 2:
@@ -380,16 +510,25 @@ class _ToolIcon extends CustomPainter {
         p.style = PaintingStyle.fill;
         const r = Radius.circular(3);
         canvas.drawRRect(
-            RRect.fromRectAndCorners(const Rect.fromLTRB(-12, -8, 0, 8),
-                topLeft: r, bottomLeft: r),
-            p..color = _red);
+          RRect.fromRectAndCorners(
+            const Rect.fromLTRB(-12, -8, 0, 8),
+            topLeft: r,
+            bottomLeft: r,
+          ),
+          p..color = _red,
+        );
         canvas.drawRRect(
-            RRect.fromRectAndCorners(const Rect.fromLTRB(0, -8, 12, 8),
-                topRight: r, bottomRight: r),
-            p..color = _blue);
+          RRect.fromRectAndCorners(
+            const Rect.fromLTRB(0, -8, 12, 8),
+            topRight: r,
+            bottomRight: r,
+          ),
+          p..color = _blue,
+        );
         canvas.drawRRect(
-            RRect.fromRectAndRadius(const Rect.fromLTRB(-6, -2, 6, 2), r),
-            p..color = _white);
+          RRect.fromRectAndRadius(const Rect.fromLTRB(-6, -2, 6, 2), r),
+          p..color = _white,
+        );
     }
   }
 
