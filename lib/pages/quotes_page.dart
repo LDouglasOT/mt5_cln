@@ -1,63 +1,138 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/market.dart';
 
-const _blue = Color(0xFF3E95FF);
-const _red = Color(0xFFFF6856);
-const _grey = Color(0xFF999DA1);
 const _white = Color(0xFFFFFFFF);
+const _grey = Color(0xFF8E9196);
+const _blue = Color(0xFF4A90F0);
+const _red = Color(0xFFF25A57);
 
-// One knob for every text size on this page. Lower means smaller.
-const _textScale = 0.85;
+/// All sizes below are in screenshot pixels; the page is scaled to fit the phone.
+const _width = 746.0;
 
-TextStyle _font(double size,
-        [Color color = _grey, FontWeight weight = FontWeight.w400]) =>
-    TextStyle(
-      fontFamily: 'sans-serif-condensed',
-      fontFamilyFallback: const ['Roboto Condensed', 'Roboto'],
-      fontSize: size * _textScale,
-      height: 1.15,
-      color: color,
-      fontWeight: weight,
-      fontFeatures: const [FontFeature.tabularFigures()],
+enum _Coin { btc, gold, bch, eurUsd, usdCad, usdJpy }
+
+/// A price split the way it is drawn: small digits, big digits, raised digit.
+typedef _Price = (String, String, String);
+
+final _random = math.Random();
+
+/// One instrument. Prices are whole numbers of points, so nothing drifts.
+/// The movement is simulated; feed real ticks into [move] when you have them.
+class _Quote {
+  _Quote(this.digits, this.bid, this.spread, int change, this.low, this.high,
+      this.step, this.time, {required this.rising})
+      : open = bid - change;
+
+  final int digits, spread, step, open;
+  int bid, low, high;
+  String time;
+  bool rising; // direction of the last tick, sets the price colour
+
+  int get ask => bid + spread;
+  int get change => bid - open;
+  double get percent => change / open * 100;
+
+  void move() {
+    var delta = _random.nextInt(step * 2 + 1) - step;
+    if (delta == 0) delta = 1;
+    bid += delta;
+    rising = delta > 0;
+    low = math.min(low, bid);
+    high = math.max(high, bid);
+    final n = DateTime.now();
+    String two(int v) => '$v'.padLeft(2, '0');
+    time = '${two(n.hour)}:${two(n.minute)}:${two(n.second)}';
+  }
+
+  String text(int points) =>
+      (points / math.pow(10, digits)).toStringAsFixed(digits);
+
+  _Price price(int points) {
+    final s = text(points);
+    final end = digits.isOdd ? s.length - 1 : s.length;
+    return (
+      s.substring(0, end - 2),
+      s.substring(end - 2, end),
+      s.substring(end),
     );
+  }
+
+  /// Low and high use a space between thousands, as MT5 does.
+  String grouped(int points) => text(points)
+      .replaceFirst(RegExp(r'(?<=\d)(?=\d{3}\.)'), ' ');
+}
+
+class _Row {
+  const _Row(this.coin, this.symbol, this.quote, {this.dim = false});
+  final _Coin coin;
+  final String symbol;
+  final _Quote quote;
+  final bool dim; // grey symbol name
+}
+
+// Starting values are the ones in the screenshot.
+final _btc = _Quote(2, 4671652, 640, -125608, 4606699, 4809084, 350,
+    '17:35:58', rising: true);
+final _gold = _Quote(3, 3602094, 200, -4053, 3567805, 3613634, 120,
+    '17:35:57', rising: false);
+final _bch = _Quote(2, 17285, 1500, -437, 17107, 17729, 6,
+    '17:35:21', rising: true);
+final _eurUsd = _Quote(5, 106747, 6, -278, 106633, 107028, 4,
+    '17:35:55', rising: false);
+final _usdCad = _Quote(5, 143639, 16, 187, 143421, 144041, 5,
+    '17:35:56', rising: false);
+final _usdJpy = _Quote(3, 161716, 10, 110, 161506, 161944, 7,
+    '17:35:58', rising: true);
+
+final _rows = [
+  _Row(_Coin.btc, 'BTCUSDm', _btc),
+  _Row(_Coin.gold, 'XAUUSDm', _gold),
+  _Row(_Coin.bch, 'BCHUSDm', _bch, dim: true),
+  _Row(_Coin.gold, 'XAUUSD247m', _gold),
+  _Row(_Coin.eurUsd, 'EURUSDm', _eurUsd),
+  _Row(_Coin.usdCad, 'USDCADm', _usdCad),
+  _Row(_Coin.usdJpy, 'USDJPYm', _usdJpy),
+];
 
 class QuotesPage extends StatefulWidget {
-  const QuotesPage(this.market,
-      {super.key, required this.onOpen, this.onMenu, this.onAdd, this.onEdit});
+  const QuotesPage(this.market, {super.key, this.onMenu});
 
+  // Kept so existing callers don't break. The quotes are simulated here.
   final Market market;
-  final VoidCallback onOpen;
-  final VoidCallback? onMenu, onAdd, onEdit;
+  final VoidCallback? onMenu;
 
   @override
   State<QuotesPage> createState() => _QuotesPageState();
 }
 
 class _QuotesPageState extends State<QuotesPage> {
-  // Last price and direction, so bid and ask colour independently per tick.
-  final _last = <String, (num, bool)>{};
+  late final Timer _timer;
 
-  Color _tick(String key, num price, bool startUp) {
-    final old = _last[key];
-    final up = old == null
-        ? startUp
-        : price == old.$1
-            ? old.$2
-            : price > old.$1;
-    _last[key] = (price, up);
-    return up ? _blue : _red;
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 350), (_) {
+      setState(() {
+        // A few instruments tick each time, like a real feed.
+        for (final q in [_btc, _gold, _bch, _eurUsd, _usdCad, _usdJpy]) {
+          if (_random.nextDouble() < .45) q.move();
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final quotes = widget.market.quotes.toList();
-    final now = DateTime.now();
-    final time = [now.hour, now.minute, now.second]
-        .map((v) => '$v'.padLeft(2, '0'))
-        .join(':');
-
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Material(
@@ -65,326 +140,275 @@ class _QuotesPageState extends State<QuotesPage> {
         child: MediaQuery.withNoTextScaling(
           child: SafeArea(
             bottom: false,
-            child: Column(children: [
-              _header(),
-              const SizedBox(height: 7),
-              Expanded(
-                child: ListView.builder(
-                  padding: EdgeInsets.zero,
-                  itemExtent: 83.3,
-                  itemCount: quotes.length,
-                  itemBuilder: (context, i) {
-                    final q = quotes[i];
-                    final bid = q.format(q.bid);
-                    final dot = bid.indexOf('.');
-                    final digits = dot < 0 ? 0 : bid.length - dot - 1;
-                    final point = math.pow(10, digits);
-                    final move = q.bid - q.bid / (1 + q.change / 100);
-                    final points = (move * point).round();
-
-                    return _QuoteRow(
-                      symbol: q.symbol,
-                      percent: '${q.change.toStringAsFixed(2)}%',
-                      percentColor: q.change < 0 ? _red : _blue,
-                      points: points > 0 ? '+$points' : '$points',
-                      time: time,
-                      spread: '${(q.spread * point).round()}',
-                      bid: bid,
-                      ask: q.format(q.ask),
-                      low: q.format(q.low),
-                      high: q.format(q.high),
-                      bidColor: _tick('${q.symbol} bid', q.bid, q.change >= 0),
-                      askColor: _tick('${q.symbol} ask', q.ask, q.change >= 0),
-                      onTap: () {
-                        widget.market.select(q);
-                        widget.onOpen();
-                      },
-                    );
-                  },
+            child: SingleChildScrollView(
+              child: FittedBox(
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.topCenter,
+                child: SizedBox(
+                  width: _width,
+                  child: Column(children: [
+                    _header(),
+                    for (final row in _rows) _rowView(row),
+                  ]),
                 ),
               ),
-            ]),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _header() {
-    Widget button(IconData icon, double size, VoidCallback? onTap, String tip) =>
-        IconButton(
-          onPressed: onTap ?? () {},
-          tooltip: tip,
-          padding: EdgeInsets.zero,
-          icon: Icon(icon, color: _white, size: size),
-        );
-
-    return SizedBox(
-      height: 50,
-      
-      child: Row(children: [
-        button(Icons.menu, 28, widget.onMenu, 'Menu'),
-        Text('quotes', style: _font(20, _white, FontWeight.w500)),
-        const Spacer(),
-        button(Icons.add, 34, widget.onAdd, 'Add symbol'),
-        const SizedBox(width: 12),
-        button(Icons.edit_outlined, 27, widget.onEdit, 'Edit'),
-        const SizedBox(width: 5),
-      ]),
-    );
-  }
-}
-
-class _QuoteRow extends StatelessWidget {
-  const _QuoteRow({
-    required this.symbol,
-    required this.percent,
-    required this.percentColor,
-    required this.points,
-    required this.time,
-    required this.spread,
-    required this.bid,
-    required this.ask,
-    required this.low,
-    required this.high,
-    required this.bidColor,
-    required this.askColor,
-    required this.onTap,
-  });
-
-  final String symbol, percent, points, time, spread, bid, ask, low, high;
-  final Color percentColor, bidColor, askColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.only(left: 20, right: 19),
-          child: Row(children: [
-            SizedBox(
-              width: 51,
-              height: 83.3,
-              child: CustomPaint(painter: _PairFlags(symbol)),
-            ),
-            Expanded(
-              child: Stack(children: [
-                _line(
-                  10,
-                  Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: percent, style: _font(14, percentColor)),
-                      TextSpan(text: ' $points', style: _font(14)),
-                    ]),
-                    maxLines: 1,
-                  ),
-                ),
-                _line(
-                  30,
-                  Text(symbol,
-                      maxLines: 1,
-                      style: _font(19, _white, FontWeight.w700)),
-                ),
-                _line(
-                  55,
-                  Row(children: [
-                    Text('$time ', style: _font(14)),
-                    const CustomPaint(
-                        size: Size(11, 9), painter: _SpreadIcon()),
-                    Text(' $spread', style: _font(14)),
-                  ]),
-                ),
-              ]),
-            ),
-            _priceColumn(bid, bidColor, 'L: $low'),
-            _priceColumn(ask, askColor, 'H: $high'),
-          ]),
-        ),
-      );
-
-  Widget _line(double top, Widget child) =>
-      Positioned(top: top, left: 0, right: 0, child: child);
-
-  Widget _priceColumn(String price, Color color, String range) => SizedBox(
-        width: 88,
-        height: 83.3,
+  Widget _header() => SizedBox(
+        height: 85,
         child: Stack(children: [
-          Positioned(
-            top: 18,
-            right: 0,
-            width: 85,
-            height: 34,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: _price(price, color),
-            ),
-          ),
-          Positioned(
-              top: 57, right: 0, child: Text(range, style: _font(14))),
+          _action(left: 572, type: 0, tip: 'Add symbol'),
+          _action(left: 666, type: 1, tip: 'Edit list'),
         ]),
       );
 
-  /// 1.06878 is drawn as small "1.06", large "87", raised "8".
-  Widget _price(String price, Color color) {
-    final dot = price.indexOf('.');
-    final digits = dot < 0 ? 0 : price.length - dot - 1;
-    final pipette = digits == 3 || digits == 5;
-    final end = pipette ? price.length - 1 : price.length;
-    final start = math.max(0, end - 2);
+  Widget _action({required double left, required int type, required String tip}) =>
+      Positioned(
+        left: left,
+        top: 3,
+        width: 64,
+        height: 64,
+        child: Tooltip(
+          message: tip,
+          child: InkResponse(
+            onTap: () {},
+            child: CustomPaint(painter: _ActionPainter(type)),
+          ),
+        ),
+      );
 
-    return Text.rich(
-      TextSpan(style: _font(20, color, FontWeight.w500), children: [
-        TextSpan(text: price.substring(0, start)),
-        TextSpan(
-            text: price.substring(start, end),
-            style: _font(29, color, FontWeight.w500)),
-        if (pipette)
-          WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: Transform.translate(
-              offset: const Offset(0, -11 * _textScale),
-              child: Text(price.substring(end),
-                  style: _font(14, color, FontWeight.w500)),
+  static TextStyle _style(double size,
+          [Color color = _white, FontWeight weight = FontWeight.w500]) =>
+      TextStyle(
+        fontSize: size,
+        color: color,
+        fontWeight: weight,
+        height: 1.2,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+
+  Widget _rowView(_Row r) {
+    Widget at(double centre, Widget child, {double? left, double? right}) =>
+        Positioned(
+          left: left,
+          right: right,
+          top: centre - 26,
+          height: 52,
+          child: Center(widthFactor: 1, child: child),
+        );
+
+    final q = r.quote;
+    final color = q.rising ? _blue : _red;
+
+    return SizedBox(
+      height: 126,
+      child: Stack(children: [
+        Positioned(
+          left: 29,
+          top: 34,
+          width: 58,
+          height: 58,
+          child: CustomPaint(painter: _CoinPainter(r.coin)),
+        ),
+        if (r.coin == _Coin.btc || r.coin == _Coin.bch)
+          Positioned(
+            left: 29,
+            top: 34,
+            width: 58,
+            height: 58,
+            child: Transform.rotate(
+              angle: r.coin == _Coin.btc ? .22 : -.22,
+              child: const Icon(Icons.currency_bitcoin, color: _white, size: 42),
             ),
           ),
+        at(
+          28,
+          left: 108,
+          Text.rich(TextSpan(style: _style(21, _grey), children: [
+            TextSpan(
+                text: '${q.percent.toStringAsFixed(2)}%  ',
+                style: TextStyle(color: q.change > 0 ? _blue : _red)),
+            TextSpan(text: '${q.change > 0 ? '+' : ''}${q.change}'),
+          ])),
+        ),
+        at(62, left: 108,
+            Text(r.symbol, style: _style(29, r.dim ? _grey : _white, FontWeight.w700))),
+        at(
+          98,
+          left: 108,
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('${q.time} ', style: _style(21, _grey)),
+            const CustomPaint(size: Size(20, 16), painter: _SpreadPainter()),
+            Text(' ${q.spread}', style: _style(21, _grey)),
+          ]),
+        ),
+        at(57, right: 163, _price(q.price(q.bid), color)),
+        at(57, right: 22, _price(q.price(q.ask), color)),
+        at(98, right: 163, Text('L: ${q.grouped(q.low)}', style: _style(19.5, _grey))),
+        at(98, right: 22, Text('H: ${q.grouped(q.high)}', style: _style(19.5, _grey))),
       ]),
-      maxLines: 1,
+    );
+  }
+
+  Widget _price(_Price p, Color color) {
+    final (small, big, raised) = p;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(TextSpan(
+            style: _style(27, color, FontWeight.w600),
+            children: [
+              TextSpan(text: small),
+              TextSpan(text: big, style: const TextStyle(fontSize: 37)),
+            ])),
+        if (raised.isNotEmpty) Text(raised, style: _style(19, color, FontWeight.w600)),
+      ],
     );
   }
 }
 
-class _SpreadIcon extends CustomPainter {
-  const _SpreadIcon();
+/// Header buttons: 0 plus, 1 pencil.
+class _ActionPainter extends CustomPainter {
+  const _ActionPainter(this.type);
+  final int type;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.translate(size.width / 2, size.height / 2);
+    final p = Paint()
+      ..color = _white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeJoin = StrokeJoin.round;
+    if (type == 0) {
+      canvas.drawLine(const Offset(-18, 0), const Offset(18, 0), p);
+      canvas.drawLine(const Offset(0, -18), const Offset(0, 18), p);
+    } else {
+      canvas.drawPath(
+          Path()
+            ..moveTo(-15, 15)
+            ..lineTo(-12, 5)
+            ..lineTo(7, -14)
+            ..quadraticBezierTo(11, -18, 15, -14)
+            ..quadraticBezierTo(18, -10, 14, -6)
+            ..lineTo(-5, 12)
+            ..close(),
+          p);
+      canvas.drawLine(const Offset(3, -10), const Offset(10, -3), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ActionPainter old) => false;
+}
+
+class _SpreadPainter extends CustomPainter {
+  const _SpreadPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..color = _grey
-      ..strokeWidth = 1.2;
-    for (final x in [0.6, size.width - 0.6]) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), p);
-    }
-    for (final y in [3.3, 5.8]) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
-    }
+      ..strokeWidth = 1.8;
+    canvas.drawLine(const Offset(2, 0), Offset(2, size.height), p);
+    canvas.drawLine(Offset(18, 0), Offset(18, size.height), p);
+    canvas.drawLine(Offset(2, size.height / 2), Offset(18, size.height / 2), p);
   }
 
   @override
-  bool shouldRepaint(_SpreadIcon old) => false;
+  bool shouldRepaint(_SpreadPainter old) => false;
 }
 
-/// Two overlapping round flags: base currency on top, quote currency behind.
-class _PairFlags extends CustomPainter {
-  const _PairFlags(this.symbol);
-  final String symbol;
+class _CoinPainter extends CustomPainter {
+  const _CoinPainter(this.coin);
+  final _Coin coin;
 
-  static const _r = 11.3;
+  static const _usAt = Offset(38, 38), _topAt = Offset(19, 19);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (symbol.length < 6) {
-      _flag(canvas, const Offset(18, 41), symbol);
-      return;
+    const c = Offset(29, 29);
+    Paint fill(int v) => Paint()..color = Color(v);
+
+    switch (coin) {
+      case _Coin.btc:
+        canvas.drawCircle(c, 29, fill(0xFFF7931A));
+      case _Coin.bch:
+        canvas.drawCircle(c, 29, fill(0xFF0AC18E));
+      case _Coin.gold:
+        canvas.drawCircle(c, 29, fill(0xFFF7C948));
+        canvas.drawCircle(c, 20, fill(0xFFEC8B2F));
+        canvas.drawPath(
+            Path()
+              ..moveTo(22, 22)
+              ..lineTo(36, 22)
+              ..lineTo(41, 36)
+              ..lineTo(17, 36)
+              ..close(),
+            fill(0xFFFFE3A3));
+      case _Coin.eurUsd:
+        _eu(canvas, _topAt);
+        _us(canvas, _usAt);
+      case _Coin.usdCad:
+        _us(canvas, _topAt);
+        _canada(canvas, _usAt);
+      case _Coin.usdJpy:
+        _us(canvas, _topAt);
+        _flag(canvas, _usAt, () {
+          canvas.drawPaint(fill(0xFFF2F2F2));
+          canvas.drawCircle(_usAt, 8, fill(0xFFD80027));
+        });
     }
-    _flag(canvas, const Offset(24, 47.5), symbol.substring(3, 6));
-    canvas.drawCircle(
-        const Offset(12, 35), _r + 1.5, Paint()..color = const Color(0xFF000000));
-    _flag(canvas, const Offset(12, 35), symbol.substring(0, 3));
   }
 
-  void _flag(Canvas canvas, Offset centre, String code) {
+  /// Draws a round flag with a black ring that separates overlapping flags.
+  void _flag(Canvas canvas, Offset c, VoidCallback draw) {
+    canvas.drawCircle(c, 20, Paint()..color = const Color(0xFF000000));
     canvas.save();
-    canvas.translate(centre.dx, centre.dy);
-    canvas.clipPath(Path()
-      ..addOval(Rect.fromCircle(center: Offset.zero, radius: _r)));
-
-    void box(double l, double t, double r, double b, int c) =>
-        canvas.drawRect(Rect.fromLTRB(l, t, r, b), Paint()..color = Color(c));
-    void fill(int c) => box(-_r, -_r, _r, _r, c);
-    void dot(double x, double y, double radius, int c) => canvas.drawCircle(
-        Offset(x, y), radius, Paint()..color = Color(c));
-    void line(Offset a, Offset b, double w, int c) => canvas.drawLine(
-        a,
-        b,
-        Paint()
-          ..color = Color(c)
-          ..strokeWidth = w);
-
-    void unionJack(double cx, double cy, double h) {
-      box(cx - h, cy - h, cx + h, cy + h, 0xFF0A3D91);
-      for (final (w, c) in [(h * .4, 0xFFFFFFFF), (h * .16, 0xFFE0182D)]) {
-        line(Offset(cx - h, cy - h), Offset(cx + h, cy + h), w, c);
-        line(Offset(cx - h, cy + h), Offset(cx + h, cy - h), w, c);
-      }
-      for (final (w, c) in [(h * .55, 0xFFFFFFFF), (h * .3, 0xFFE0182D)]) {
-        line(Offset(cx - h, cy), Offset(cx + h, cy), w, c);
-        line(Offset(cx, cy - h), Offset(cx, cy + h), w, c);
-      }
-    }
-
-    switch (code) {
-      case 'EUR':
-        fill(0xFF0552B5);
-        for (var i = 0; i < 10; i++) {
-          final a = i * math.pi / 5;
-          dot(6.2 * math.cos(a), 6.2 * math.sin(a), 1, 0xFFFFD43B);
-        }
-      case 'USD':
-        fill(0xFFF5F5F5);
-        for (var i = 0; i < 4; i++) {
-          final y = -_r + i * 6.45;
-          box(-_r, y, _r, y + 3.2, 0xFFE0182D);
-        }
-        box(-_r, -_r, 1, 0, 0xFF1F4591);
-        for (final x in [-7.0, -4.0, -1.0]) {
-          for (final y in [-7.5, -4.5, -1.8]) {
-            dot(x, y, .6, 0xFFFFFFFF);
-          }
-        }
-      case 'GBP':
-        unionJack(0, 0, _r);
-      case 'CHF':
-        fill(0xFFE0182D);
-        box(-2, -7, 2, 7, 0xFFFFFFFF);
-        box(-7, -2, 7, 2, 0xFFFFFFFF);
-      case 'JPY':
-        fill(0xFFF5F5F5);
-        dot(0, 0, 5.2, 0xFFE0182D);
-      case 'CNH' || 'CNY':
-        fill(0xFFE0182D);
-        dot(-4, -3, 3, 0xFFFFD43B);
-        for (final o in const [(1.5, -7.0), (3.8, -4.0), (3.8, -0.5), (1.5, 2.5)]) {
-          dot(o.$1, o.$2, 1, 0xFFFFD43B);
-        }
-      case 'RUB':
-        fill(0xFFF5F5F5);
-        box(-_r, -3.8, _r, 3.8, 0xFF1F5BC4);
-        box(-_r, 3.8, _r, _r, 0xFFE0182D);
-      case 'AUD' || 'NZD':
-        fill(0xFF0A3D91);
-        unionJack(-5.5, -5.5, 5.8);
-        final star = code == 'NZD' ? 0xFFE0182D : 0xFFFFFFFF;
-        dot(5, -4, 1.3, star);
-        dot(8, 1, 1.3, star);
-        dot(3, 2, 1.3, star);
-        dot(5, 7, 1.5, star);
-        if (code == 'AUD') dot(-5, 5, 2.2, 0xFFFFFFFF);
-      default:
-        fill(0xFF3A3D45);
-        final text = TextPainter(
-          text: TextSpan(
-              text: code.substring(0, math.min(3, code.length)),
-              style: _font(8, _white, FontWeight.w700)),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
-        text.dispose();
-    }
+    canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: 18)));
+    draw();
     canvas.restore();
   }
 
+  void _us(Canvas canvas, Offset c) => _flag(canvas, c, () {
+        canvas.drawPaint(Paint()..color = const Color(0xFFF2F2F2));
+        final red = Paint()..color = const Color(0xFFD80027);
+        for (var i = 0; i < 4; i++) {
+          canvas.drawRect(Rect.fromLTWH(c.dx - 18, c.dy - 18 + i * 10.3, 36, 5.1), red);
+        }
+        canvas.drawRect(Rect.fromLTWH(c.dx - 18, c.dy - 18, 19, 18),
+            Paint()..color = const Color(0xFF0052B4));
+      });
+
+  void _eu(Canvas canvas, Offset c) => _flag(canvas, c, () {
+        canvas.drawPaint(Paint()..color = const Color(0xFF0052B4));
+        final gold = Paint()..color = const Color(0xFFFFDA44);
+        for (var i = 0; i < 8; i++) {
+          final a = i * math.pi / 4;
+          canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * 11, 2, gold);
+        }
+      });
+
+  void _canada(Canvas canvas, Offset c) => _flag(canvas, c, () {
+        canvas.drawPaint(Paint()..color = const Color(0xFFF2F2F2));
+        final red = Paint()..color = const Color(0xFFD80027);
+        canvas.drawRect(Rect.fromLTWH(c.dx - 18, c.dy - 18, 9, 36), red);
+        canvas.drawRect(Rect.fromLTWH(c.dx + 9, c.dy - 18, 9, 36), red);
+        const leaf = [
+          Offset(0, -10), Offset(3, -4), Offset(7, -5), Offset(5, 1),
+          Offset(8, 4), Offset(1, 4), Offset(1, 9), Offset(-1, 9),
+          Offset(-1, 4), Offset(-8, 4), Offset(-5, 1), Offset(-7, -5),
+          Offset(-3, -4),
+        ];
+        canvas.drawPath(Path()..addPolygon([for (final o in leaf) c + o], true), red);
+      });
+
   @override
-  bool shouldRepaint(_PairFlags old) => old.symbol != symbol;
+  bool shouldRepaint(_CoinPainter old) => old.coin != coin;
 }

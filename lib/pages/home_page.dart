@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../models/market.dart';
 import '../utils/format.dart';
-import '../utils/theme.dart';
+import 'app_menu.dart';
 import 'trade_bottom_bar.dart';
 import 'history_page.dart';
 import 'chart_page.dart';
@@ -27,27 +28,47 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: market,
-        builder: (context, _) => Scaffold(
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            title: Text(['Quotes', 'Chart', 'Trade', 'History', 'Messages'][tab]),
-
-          ),
-          body: switch (tab) {
-            0 => QuotesPage(market, onOpen: () => setState(() => tab = 1)),
-            1 => ChartPage(market),
-            2 => TradePage(market),
-            3 => HistoryPage(market),
-            _ => MessagesPage(market),
-          },
-          bottomNavigationBar: TradeBottomBar(
-            selectedIndex: tab,
-            onSelected: (i) => setState(() => tab = i),
-            tradeValue: market.open.isEmpty
-                ? compact(market.balance)
-                : signed(market.floating),
+    listenable: market,
+    builder: (context, _) => Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        leading: IconButton(
+          icon: const Icon(Icons.menu),
+          onPressed: () => showAppMenu(
+            context,
+            market,
+            onTab: (i) => setState(() => tab = i),
           ),
         ),
-      );
+        title: Text(['Quotes', 'Chart', 'Trade', 'History', 'Messages'][tab]),
+      ),
+      body: switch (tab) {
+        0 => QuotesPage(
+          market,
+          onMenu: () => showAppMenu(
+            context,
+            market,
+            onTab: (i) => setState(() => tab = i),
+          ),
+        ),
+        1 => ChartPage(market),
+        2 => TradePage(
+  market,
+  onDeposit: () { /* open your deposit screen */ },
+  onWithdraw: () { /* open your withdrawal screen */ },
+),
+        3 => HistoryPage(market),
+        _ => MessagesPage(market),
+      },
+      bottomNavigationBar: TradeBottomBar(
+        selectedIndex: tab,
+        onSelected: (i) => setState(() => tab = i),
+        tradeValue: market.open.isEmpty
+            ? compact(market.balance)
+            : signed(market.floating),
+      ),
+    ),
+  );
 }
