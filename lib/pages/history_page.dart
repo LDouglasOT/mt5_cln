@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-
+import '../components/mt_app_bar.dart';
 import '../models/market.dart';
 
 const _white = Color(0xFFFFFFFF);
@@ -179,16 +179,23 @@ class _HistoryPageState extends State<HistoryPage> {
           child: MediaQuery.withNoTextScaling(
             child: SafeArea(
               bottom: false,
-              child: LayoutBuilder(
-                builder: (_, box) => FittedBox(
-                  fit: BoxFit.fill,
-                  child: SizedBox(
-                    width: _width,
-                    height: box.maxHeight * _width / box.maxWidth,
-                    child: _page(),
-                  ),
-                ),
-              ),
+              child: Column(
+  children: [
+    _header(),
+    Expanded(
+      child: LayoutBuilder(
+        builder: (_, box) => FittedBox(
+          fit: BoxFit.fill,
+          child: SizedBox(
+            width: _width,
+            height: box.maxHeight * _width / box.maxWidth,
+            child: _page(),
+          ),
+        ),
+      ),
+    ),
+  ],
+),
             ),
           ),
         ),
@@ -325,37 +332,24 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
-  Widget _header() => SizedBox(
-    height: 60,
-    child: Row(
-      children: [
-        Text('History', style: _style(24, _white, FontWeight.w500)),
-        const SizedBox(width: 10),
-        Text('All symbols', style: _style(20, _grey, FontWeight.w600)),
-        const Spacer(),
-        _tool(
-          const Icon(Icons.currency_exchange, color: _white, size: 42),
-          'Currency',
-        ),
-        _tool(
-          Transform.flip(
-            flipX: true,
-            child: const Icon(Icons.swap_vert, color: _white, size: 52),
-          ),
-          'Reverse order',
-          () => setState(() => _reversed = !_reversed),
-        ),
-        _tool(
-          const CustomPaint(size: Size(42, 42), painter: _CalendarIcon()),
-          'Period',
-        ),
-        _tool(
-          const CustomPaint(size: Size(40, 40), painter: _ReportIcon()),
-          'Report',
-        ),
-      ],
+ Widget _header() => MtAppBar(
+  title: 'History',
+  subtitle: 'All symbols',
+  onMenu: widget.onMenu,
+  actions: [
+    const MtAction(Icon(Icons.currency_exchange), 'Currency'),
+    MtAction(
+      Transform.flip(flipX: true, child: const Icon(Icons.swap_vert)),
+      'Reverse order',
+      onTap: () => setState(() => _reversed = !_reversed),
     ),
-  );
+    const MtAction(Icon(Icons.calendar_month_outlined), 'Period'),
+    const MtAction(
+      CustomPaint(size: Size(26, 26), painter: _ReportIcon()),
+      'Report',
+    ),
+  ],
+);
 
   Widget _tool(Widget icon, String tip, [VoidCallback? onTap]) => SizedBox(
     width: 72,

@@ -26,36 +26,24 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  void _menu() => showAppMenu(
+    context,
+    market,
+    onTab: (i) => setState(() => tab = i),
+  );
+
+  // No AppBar here: each page draws its own.
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: market,
     builder: (context, _) => Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        leading: IconButton(
-          icon: const Icon(Icons.menu),
-          onPressed: () => showAppMenu(
-            context,
-            market,
-            onTab: (i) => setState(() => tab = i),
-          ),
-        ),
-        title: Text(['Quotes', 'Chart', 'Trade', 'History', 'Messages'][tab]),
-      ),
       body: switch (tab) {
-        0 => QuotesPage(
-          market,
-          onMenu: () => showAppMenu(
-            context,
-            market,
-            onTab: (i) => setState(() => tab = i),
-          ),
-        ),
-        1 => ChartPage(market),
+        0 => QuotesPage(market, onMenu: _menu),
+        1 => ChartPage(market, onMenu: _menu),
         2 => TradePage(
           market,
+          onMenu: _menu,
           onDeposit: () {
             /* open your deposit screen */
           },
@@ -63,8 +51,8 @@ class _HomePageState extends State<HomePage> {
             /* open your withdrawal screen */
           },
         ),
-        3 => HistoryPage(market),
-        _ => MessagesPage(market),
+        3 => HistoryPage(market, onMenu: _menu),
+        _ => MessagesPage(market, onMenu: _menu),
       },
       bottomNavigationBar: TradeBottomBar(
         selectedIndex: tab,

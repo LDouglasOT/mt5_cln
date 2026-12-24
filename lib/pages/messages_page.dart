@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../components/mt_app_bar.dart';
 import '../components/panel.dart';
 import '../models/market.dart';
 import '../utils/format.dart';
@@ -45,46 +46,32 @@ class MessagesPage extends StatelessWidget {
     ),
   );
 
-  Widget _header() => SizedBox(
-    height: 62,
-    child: Row(
-      children: [
-        const Text(
-          'Messages',
+ Widget _header() => MtAppBar(
+  title: 'Messages',
+  onMenu: onMenu,
+  actions: [
+    MtAction(
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+        decoration: BoxDecoration(
+          color: const Color(0xFFD2D2D2),
+          borderRadius: BorderRadius.circular(2),
+        ),
+        child: const Text(
+          'MQID',
           style: TextStyle(
-            color: _white,
-            fontSize: 18,
-            fontWeight: FontWeight.w500,
-            fontFamily: 'sans-serif-condensed',
+            color: _black,
+            fontSize: 9,
+            height: 1.2,
+            fontWeight: FontWeight.w900,
           ),
         ),
-        const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-          decoration: BoxDecoration(
-            color: const Color(0xFFD2D2D2),
-            borderRadius: BorderRadius.circular(2),
-          ),
-          child: const Text(
-            'MQID',
-            style: TextStyle(
-              color: _black,
-              fontSize: 9,
-              height: 1.2,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        const SizedBox(width: 22),
-        IconButton(
-          tooltip: 'Search',
-          onPressed: onSearch ?? () {},
-          icon: const Icon(Icons.search, color: _white, size: 28),
-        ),
-        const SizedBox(width: 7),
-      ],
+      ),
+      'MQID',
     ),
-  );
+    MtAction(const Icon(Icons.search), 'Search', onTap: onSearch),
+  ],
+);
 
   Widget _empty() => const Align(
     alignment: Alignment(0, -.2),

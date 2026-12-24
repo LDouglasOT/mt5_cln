@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
-
+import '../components/mt_app_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -204,21 +204,32 @@ class _QuotesPageState extends State<QuotesPage> {
         child: MediaQuery.withNoTextScaling(
           child: SafeArea(
             bottom: false,
-            child: SingleChildScrollView(
-              child: FittedBox(
-                fit: BoxFit.fitWidth,
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  width: _width,
-                  child: Column(
-                    children: [
-                      _header(),
-                      for (final row in _rows) _rowView(row),
-                    ],
-                  ),
-                ),
-              ),
+            child: Column(
+  children: [
+    MtAppBar(
+      title: 'Quotes',
+      onMenu: widget.onMenu,
+      actions: const [
+        MtAction(Icon(Icons.add, size: 36), 'Add symbol'),
+        MtAction(Icon(Icons.edit_outlined), 'Edit list'),
+      ],
+    ),
+    Expanded(
+      child: SingleChildScrollView(
+        child: FittedBox(
+          fit: BoxFit.fitWidth,
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: _width,
+            child: Column(
+              children: [for (final row in _rows) _rowView(row)],
             ),
+          ),
+        ),
+      ),
+    ),
+  ],
+),
           ),
         ),
       ),
