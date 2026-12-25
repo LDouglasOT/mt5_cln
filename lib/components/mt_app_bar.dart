@@ -29,10 +29,11 @@ class MtMenuButton extends StatelessWidget {
 
 /// One right-hand button. Slots are 60 screenshot pixels apart.
 class MtAction extends StatelessWidget {
-  const MtAction(this.icon, this.tip, {super.key, this.onTap});
+  const MtAction(this.icon, this.tip, {super.key, this.onTap, this.iconSize});
   final Widget icon;
   final String tip;
   final VoidCallback? onTap;
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +47,7 @@ class MtAction extends StatelessWidget {
           onTap: onTap ?? () {},
           child: Center(
             child: IconTheme(
-              data: IconThemeData(color: _white, size: 29 * u),
+              data: IconThemeData(color: _white, size: iconSize ?? (29 * u)),
               child: icon,
             ),
           ),
@@ -64,6 +65,8 @@ class MtAppBar extends StatelessWidget {
     this.subtitleColor = _grey,
     this.onMenu,
     this.actions = const [],
+    this.titleSize,
+    this.subtitleSize,
   });
 
   final String title;
@@ -71,17 +74,14 @@ class MtAppBar extends StatelessWidget {
   final Color subtitleColor;
   final VoidCallback? onMenu;
   final List<Widget> actions;
+  final double? titleSize;
+  final double? subtitleSize;
 
   @override
   Widget build(BuildContext context) {
     final u = mtUnit(context);
-    TextStyle style(double size, Color color) => TextStyle(
-      fontFamily: 'sans-serif-condensed',
-      fontSize: size * u,
-      color: color,
-      fontWeight: FontWeight.w500,
-      height: 1.15,
-    );
+    final titleFontSize = titleSize ?? (subtitle == null ? 19 : 14) * u;
+    final subtitleFontSize = subtitleSize ?? 19 * u;
 
     return SizedBox(
       height: 60 * u,
@@ -96,14 +96,26 @@ class MtAppBar extends StatelessWidget {
                 Text(
                   title,
                   maxLines: 1,
-                  style: style(subtitle == null ? 19 : 14, _white),
+                  style: TextStyle(
+                    fontFamily: 'sans-serif-condensed',
+                    fontSize: titleFontSize,
+                    color: _white,
+                    fontWeight: FontWeight.w500,
+                    height: 1.15,
+                  ),
                 ),
                 if (subtitle != null)
                   Text(
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: style(19, subtitleColor),
+                    style: TextStyle(
+                      fontFamily: 'sans-serif-condensed',
+                      fontSize: subtitleFontSize,
+                      color: subtitleColor,
+                      fontWeight: FontWeight.w500,
+                      height: 1.15,
+                    ),
                   ),
               ],
             ),

@@ -210,7 +210,7 @@ class _HistoryPageState extends State<HistoryPage> {
       length: 3,
       child: Column(
         children: [
-          _header(),
+          // _header(),
           TabBar(
             indicatorColor: _blue,
             indicatorWeight: 3,

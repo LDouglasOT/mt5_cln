@@ -21,6 +21,11 @@ const _width = 746.0;
 /// Converts sizes measured on the close-trade screenshots to page units.
 const _ref = 1.4;
 
+/// The trade page is laid out for a 746-wide screenshot while other app bars
+/// assume a 423-wide base (mtUnit). Scale header sizes by this ratio so the
+/// trade header matches the other app bars' physical size under the FittedBox.
+const _barScale = 746 / 423;
+
 // Money and prices are whole cents. Starting values are from the screenshot.
 const _startBalance = 24590612;
 const _marginPerPosition = 4.48 / 13;
@@ -262,18 +267,22 @@ Widget _header() => MtAppBar(
   title: 'Trade',
   subtitle: _positions.isEmpty ? null : '${_amount(_floating)} USD',
   subtitleColor: _floating < 0 ? _red : _blue,
+  titleSize: 14 * _barScale,
+  subtitleSize: 19 * _barScale,
   onMenu: widget.onMenu,
   actions: [
-    MtAction(const Icon(Icons.credit_card), 'Wallet', onTap: _showWallet),
+    MtAction(const Icon(Icons.credit_card), 'Wallet', onTap: _showWallet, iconSize: 29 * _barScale),
     MtAction(
       Transform.flip(flipX: true, child: const Icon(Icons.swap_vert)),
       'Reverse order',
       onTap: () => setState(() => _newestFirst = !_newestFirst),
+      iconSize: 29 * _barScale,
     ),
     MtAction(
       const Icon(Icons.note_add_outlined),
       'New order',
       onTap: widget.onNewOrder,
+      iconSize: 29 * _barScale,
     ),
   ],
 );
