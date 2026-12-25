@@ -7,12 +7,13 @@ const _grey = Color(0xFF9A9DA3);
 double mtUnit(BuildContext context) => MediaQuery.sizeOf(context).width / 423;
 
 class MtMenuButton extends StatelessWidget {
-  const MtMenuButton(this.onTap, {super.key});
+  const MtMenuButton(this.onTap, {super.key, this.unit});
   final VoidCallback? onTap;
+  final double? unit;
 
   @override
   Widget build(BuildContext context) {
-    final u = mtUnit(context);
+    final u = unit ?? mtUnit(context);
     return SizedBox(
       width: 46 * u,
       height: 48 * u,
@@ -29,15 +30,15 @@ class MtMenuButton extends StatelessWidget {
 
 /// One right-hand button. Slots are 60 screenshot pixels apart.
 class MtAction extends StatelessWidget {
-  const MtAction(this.icon, this.tip, {super.key, this.onTap, this.iconSize});
+  const MtAction(this.icon, this.tip, {super.key, this.onTap, this.unit});
   final Widget icon;
   final String tip;
   final VoidCallback? onTap;
-  final double? iconSize;
+  final double? unit;
 
   @override
   Widget build(BuildContext context) {
-    final u = mtUnit(context);
+    final u = unit ?? mtUnit(context);
     return SizedBox(
       width: 60 * u,
       height: 48 * u,
@@ -47,7 +48,7 @@ class MtAction extends StatelessWidget {
           onTap: onTap ?? () {},
           child: Center(
             child: IconTheme(
-              data: IconThemeData(color: _white, size: iconSize ?? (29 * u)),
+              data: IconThemeData(color: _white, size: 29 * u),
               child: icon,
             ),
           ),
@@ -65,8 +66,7 @@ class MtAppBar extends StatelessWidget {
     this.subtitleColor = _grey,
     this.onMenu,
     this.actions = const [],
-    this.titleSize,
-    this.subtitleSize,
+    this.unit,
   });
 
   final String title;
@@ -74,20 +74,19 @@ class MtAppBar extends StatelessWidget {
   final Color subtitleColor;
   final VoidCallback? onMenu;
   final List<Widget> actions;
-  final double? titleSize;
-  final double? subtitleSize;
+  final double? unit;
 
   @override
   Widget build(BuildContext context) {
-    final u = mtUnit(context);
-    final titleFontSize = titleSize ?? (subtitle == null ? 19 : 14) * u;
-    final subtitleFontSize = subtitleSize ?? 19 * u;
+    final u = unit ?? mtUnit(context);
+    final titleFontSize = (subtitle == null ? 19 : 14) * u;
+    final subtitleFontSize = 19 * u;
 
     return SizedBox(
       height: 60 * u,
       child: Row(
         children: [
-          MtMenuButton(onMenu),
+          MtMenuButton(onMenu, unit: unit),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,

@@ -267,22 +267,21 @@ Widget _header() => MtAppBar(
   title: 'Trade',
   subtitle: _positions.isEmpty ? null : '${_amount(_floating)} USD',
   subtitleColor: _floating < 0 ? _red : _blue,
-  titleSize: 14 * _barScale,
-  subtitleSize: 19 * _barScale,
+  unit: _barScale,
   onMenu: widget.onMenu,
   actions: [
-    MtAction(const Icon(Icons.credit_card), 'Wallet', onTap: _showWallet, iconSize: 29 * _barScale),
+    MtAction(const Icon(Icons.credit_card), 'Wallet', onTap: _showWallet, unit: _barScale),
     MtAction(
       Transform.flip(flipX: true, child: const Icon(Icons.swap_vert)),
       'Reverse order',
       onTap: () => setState(() => _newestFirst = !_newestFirst),
-      iconSize: 29 * _barScale,
+      unit: _barScale,
     ),
     MtAction(
       const Icon(Icons.note_add_outlined),
       'New order',
       onTap: widget.onNewOrder,
-      iconSize: 29 * _barScale,
+      unit: _barScale,
     ),
   ],
 );

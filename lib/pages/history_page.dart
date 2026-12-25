@@ -218,12 +218,12 @@ class _HistoryPageState extends State<HistoryPage> {
             dividerColor: const Color(0x00000000),
             labelColor: _white,
             unselectedLabelColor: _grey,
-            labelStyle: _style(21),
-            unselectedLabelStyle: _style(21),
+            labelStyle: _style(24),
+            unselectedLabelStyle: _style(24),
             tabs: const [
-              Tab(height: 76, text: 'POSITIONS'),
-              Tab(height: 76, text: 'ORDERS'),
-              Tab(height: 76, text: 'DEALS'),
+              Tab(height: 84, text: 'POSITIONS'),
+              Tab(height: 84, text: 'ORDERS'),
+              Tab(height: 84, text: 'DEALS'),
             ],
           ),
           Expanded(
@@ -276,7 +276,7 @@ class _HistoryPageState extends State<HistoryPage> {
   Widget _tradeRow(_Trade t) {
     final sideColor = t.side == 'buy' ? _blue : _red;
     return Container(
-      height: 69.2,
+      height: 90,
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: _line, width: 1.5)),
       ),
@@ -287,15 +287,15 @@ class _HistoryPageState extends State<HistoryPage> {
               left: 0,
               top: 0,
               bottom: 0,
-              width: 5,
+              width: 6,
               child: ColoredBox(color: _orange),
             ),
           Positioned(
-            left: 20,
-            top: 9,
+            left: 22,
+            top: 14,
             child: Text.rich(
               TextSpan(
-                style: _style(24),
+                style: _style(32),
                 children: [
                   const TextSpan(text: 'XAUUSDm, '),
                   TextSpan(
@@ -310,21 +310,21 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
           ),
           Positioned(
-            left: 20,
-            top: 35,
-            child: Text('${t.open} → ${t.close}', style: _style(23, _grey)),
+            left: 22,
+            top: 52,
+            child: Text('${t.open} → ${t.close}', style: _style(30, _grey)),
           ),
           Positioned(
-            right: 20,
-            top: 13,
-            child: Text(t.time, style: _style(19, _grey, FontWeight.w500)),
+            right: 22,
+            top: 18,
+            child: Text(t.time, style: _style(24, _grey, FontWeight.w500)),
           ),
           Positioned(
-            right: 20,
-            top: 38,
+            right: 22,
+            top: 54,
             child: Text(
               t.profit,
-              style: _style(20, t.profit.startsWith('-') ? _red : _blue),
+              style: _style(30, t.profit.startsWith('-') ? _red : _blue),
             ),
           ),
         ],
