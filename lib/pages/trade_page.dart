@@ -1,11 +1,10 @@
-import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 import '../components/mt_app_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/market.dart';
+import '../models/position.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _blue = Color(0xFF4A90F0);
@@ -25,34 +24,6 @@ const _ref = 1.4;
 /// assume a 423-wide base (mtUnit). Scale header sizes by this ratio so the
 /// trade header matches the other app bars' physical size under the FittedBox.
 const _barScale = 746 / 423;
-
-// Money and prices are whole cents. Starting values are from the screenshot.
-const _startBalance = 24590612;
-const _marginPerPosition = 4.48 / 13;
-const _startPrice = 4686646;
-
-/// Open prices of the buy 0.01 positions, oldest first as listed.
-const _opens = [
-  4485075,
-  4485075,
-  4485075,
-  4485075,
-  4485075,
-  4485075,
-  4485075,
-  4485065,
-  4485065,
-  4485065,
-  4485065,
-  4485065,
-  4485065,
-];
-
-class _Position {
-  const _Position(this.ticket, this.open, this.openedAt);
-  final int ticket, open;
-  final DateTime openedAt;
-}
 
 /// 500000000 cents -> "5 000 000.00"
 String _amount(int cents) {
@@ -84,22 +55,32 @@ TextStyle _style(
   fontFeatures: const [FontFeature.tabularFigures()],
 );
 
+int _cents(double v) => (v * 100).round();
+
+/// A price with the symbol's decimals and spaced thousands.
+String _quoted(Position p, double v) => p.quote
+    .format(v)
+    .replaceAll(RegExp(r'(?<=\d)(?=(\d{3})+\.)'), ' ');
+
 /// "BTCUSDm, buy 0.01"
-Widget _title(double size) => Text.rich(
+Widget _title(Position p, double size) => Text.rich(
   TextSpan(
     style: _style(size),
-    children: const [
-      TextSpan(text: 'BTCUSDm, '),
+    children: [
+      TextSpan(text: '${p.quote.symbol}m, '),
       TextSpan(
-        text: 'buy 0.01',
-        style: TextStyle(color: _blue, fontWeight: FontWeight.w500),
+        text: '${p.buy ? 'buy' : 'sell'} ${p.lots.toStringAsFixed(2)}',
+        style: TextStyle(
+          color: p.buy ? _blue : _red,
+          fontWeight: FontWeight.w500,
+        ),
       ),
     ],
   ),
 );
 
 /// Ticket, open time, S/L, T/P and swap. [u] is one screenshot pixel.
-Widget _details(_Position p, double u) {
+Widget _details(Position p, double u) {
   final style = _style(14 * u, _grey, FontWeight.w400);
   Widget pair(String label, String value) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -122,11 +103,11 @@ Widget _details(_Position p, double u) {
   return Column(
     children: [
       line(
-        Text('#${p.ticket}', style: style),
+        Text('#${59946461241 + p.id}', style: style),
         pair('Open:', _date(p.openedAt)),
       ),
-      line(pair('S / L:', '—'), pair('Swap:', '0.00')),
-      line(pair('T / P:', '—'), const SizedBox()),
+      line(pair('S / L:', p.sl == null ? '—' : _quoted(p, p.sl!)), pair('Swap:', '0.00')),
+      line(pair('T / P:', p.tp == null ? '—' : _quoted(p, p.tp!)), const SizedBox()),
     ],
   );
 }
@@ -143,7 +124,7 @@ class TradePage extends StatefulWidget {
     this.onChart,
   });
 
-  // Kept so existing callers don't break. Positions here are simulated.
+  // Positions and balance come from the server.
   final Market market;
   final VoidCallback? onNewOrder, onMenu, onDeposit, onWithdraw;
   final VoidCallback? onModify, onChart;
@@ -153,52 +134,19 @@ class TradePage extends StatefulWidget {
 }
 
 class _TradePageState extends State<TradePage> {
-  // Static, so price, balance and positions survive switching tabs.
-  static int _price = _startPrice;
-  static int _balance = _startBalance;
-  static final List<_Position> _positions = List.generate(
-    _opens.length,
-    (i) => _Position(
-      59946461241 + i,
-      _opens[i],
-      DateTime.now().subtract(Duration(minutes: _opens.length - i)),
-    ),
-  );
-
-  final _random = math.Random();
-  final _tick = ValueNotifier(0); // refreshes open bottom sheets
-  late final Timer _timer;
   bool _newestFirst = false;
-  int? _expanded; // ticket of the row showing its details
+  int? _expanded; // id of the row showing its details
 
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      setState(() => _price += _random.nextInt(601) - 300);
-      _tick.value++;
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    _tick.dispose();
-    super.dispose();
-  }
-
-  // 0.01 lot: one cent of profit for every 100 cents above the open price.
-  int _profit(_Position p) => ((_price - p.open) / 100).round();
+  List<Position> get _positions => widget.market.open;
+  int _profit(Position p) => _cents(p.profit);
   int get _floating => _positions.fold(0, (sum, p) => sum + _profit(p));
 
-  void _close(bool Function(_Position) test) {
-    setState(() {
-      final closing = _positions.where(test).toList();
-      for (final p in closing) {
-        _balance += _profit(p);
-        _positions.remove(p);
-      }
-    });
+  Future<void> _report(Future<String?> request) async {
+    final error = await request;
+    if (error != null && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
   }
 
   @override
@@ -228,8 +176,9 @@ class _TradePageState extends State<TradePage> {
 
   Widget _page() {
     final list = _newestFirst ? _positions.reversed.toList() : _positions;
-    final equity = _balance + _floating;
-    final margin = (_positions.length * _marginPerPosition * 100).round();
+    final balance = _cents(widget.market.balance);
+    final equity = balance + _floating;
+    final margin = _cents(widget.market.margin);
 
     return Column(
       children: [
@@ -242,7 +191,7 @@ class _TradePageState extends State<TradePage> {
                 padding: const EdgeInsets.fromLTRB(25, 7, 26, 17),
                 child: Column(
                   children: [
-                    _summary('Balance:', _amount(_balance)),
+                    _summary('Balance:', _amount(balance)),
                     _summary('Equity:', _amount(equity)),
                     if (margin > 0) _summary('Margin:', _amount(margin)),
                     _summary('Free margin:', _amount(equity - margin)),
@@ -418,7 +367,7 @@ Widget _header() => MtAppBar(
         u,
         Icon(Icons.layers_outlined, color: _red, size: 30 * u),
         'Close All Positions',
-        () => _close((_) => true),
+        () => _report(widget.market.closeMany()),
         color: _red,
       ),
       _option(
@@ -426,20 +375,20 @@ Widget _header() => MtAppBar(
         u,
         Icon(Icons.trending_down, color: _grey, size: 30 * u),
         'Close Losing Positions',
-        () => _close((p) => _profit(p) < 0),
+        () => _report(widget.market.closeMany(losingOnly: true)),
       ),
     ],
   );
 
-  void _showPosition(_Position p) {
+  void _showPosition(Position p) {
     HapticFeedback.mediumImpact();
     _sheet((sheet, u) {
       Icon icon(IconData data, [Color color = _grey]) =>
           Icon(data, color: color, size: 28 * u);
       return [
-        ValueListenableBuilder(
-          valueListenable: _tick,
-          builder: (_, _, _) => _sheetTitle(
+        ListenableBuilder(
+          listenable: widget.market,
+          builder: (_, _) => _sheetTitle(
             sheet,
             u,
             Row(
@@ -448,9 +397,9 @@ Widget _header() => MtAppBar(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _title(17 * u),
+                      _title(p, 17 * u),
                       Text(
-                        '${_amount(p.open)} → ${_amount(_price)}',
+                        '${_quoted(p, p.entry)} → ${_quoted(p, p.current)}',
                         style: _style(17 * u, _grey),
                       ),
                     ],
@@ -475,7 +424,7 @@ Widget _header() => MtAppBar(
           u,
           icon(Icons.logout, _red),
           'Close position',
-          () => _close((other) => other.ticket == p.ticket),
+          () => _report(widget.market.close(p)),
           color: _red,
         ),
         _option(
@@ -549,12 +498,12 @@ Widget _header() => MtAppBar(
   );
 
   /// Tap shows or hides the details; long press opens the actions sheet.
-  Widget _position(_Position p) {
+  Widget _position(Position p) {
     final profit = _profit(p);
-    final expanded = _expanded == p.ticket;
+    final expanded = _expanded == p.id;
     return InkWell(
-      key: ValueKey(p.ticket),
-      onTap: () => setState(() => _expanded = expanded ? null : p.ticket),
+      key: ValueKey(p.id),
+      onTap: () => setState(() => _expanded = expanded ? null : p.id),
       onLongPress: () => _showPosition(p),
       child: Container(
         decoration: const BoxDecoration(
@@ -573,9 +522,9 @@ Widget _header() => MtAppBar(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          _title(32),
+                          _title(p, 32),
                           Text(
-                            '${_amount(p.open)} → ${_amount(_price)}',
+                            '${_quoted(p, p.entry)} → ${_quoted(p, p.current)}',
                             style: _style(30, _grey),
                           ),
                         ],

@@ -21,6 +21,8 @@ void showAppMenu(BuildContext context, Market market, {ValueChanged<int>? onTab}
     pageBuilder: (menuContext, _, __) => Align(
       alignment: Alignment.centerLeft,
       child: _Menu(
+        name: market.account?.name ?? 'Connecting…',
+        number: market.account?.number ?? '—',
         onTrade: () {
           Navigator.pop(menuContext);
           onTab?.call(2);
@@ -36,7 +38,13 @@ void showAppMenu(BuildContext context, Market market, {ValueChanged<int>? onTab}
 }
 
 class _Menu extends StatelessWidget {
-  const _Menu({required this.onTrade, required this.onAccounts});
+  const _Menu({
+    required this.name,
+    required this.number,
+    required this.onTrade,
+    required this.onAccounts,
+  });
+  final String name, number;
   final VoidCallback onTrade, onAccounts;
 
   static const _white = Color(0xFFFFFFFF);
@@ -98,9 +106,9 @@ class _Menu extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text('New Hope 🏜️',
+                                Text(name,
                                     style: TextStyle(color: _white, fontSize: 13)),
-                                const Text('10000001 - Demo-Server',
+                                Text('$number - Demo-Server',
                                     style: TextStyle(
                                         color: Color(0xFF9A9DA3), fontSize: 11)),
                                 const SizedBox(height: 14),

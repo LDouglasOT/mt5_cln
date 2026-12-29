@@ -1,47 +1,116 @@
 import 'dart:async';
 import 'dart:math';
+
 import 'package:flutter/foundation.dart';
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
 import 'position.dart';
 import 'quote.dart';
 
+/// 10.0.2.2 is your computer as seen from the Android emulator.
+/// On a real phone: flutter run --dart-define=SERVER_URL=http://192.168.x.x:3000
+const serverUrl = String.fromEnvironment(
+  'SERVER_URL',
+  defaultValue: 'http://10.0.2.2:3000',
+);
+
+class AccountInfo {
+  AccountInfo(Map j)
+      : id = j['id'] as int,
+        name = j['name'] as String,
+        number = j['number'] as String,
+        balance = (j['balance'] as num).toDouble();
+  final int id;
+  final String name, number;
+  final double balance;
+}
+
 class Market extends ChangeNotifier {
   Market() {
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     selected = quotes.first;
+    _socket = io.io(
+      serverUrl,
+      io.OptionBuilder().setTransports(['websocket']).build(),
+    );
+    _socket.onConnect((_) {
+      // Go back to the chosen account after a reconnect.
+      if (accountId != null) _request('switch', {'accountId': accountId});
+      notifyListeners();
+    });
+    _socket.onDisconnect((_) {
+      for (final q in quotes) {
+        q.live = false;
+      }
+      notifyListeners();
+    });
+    _socket.on('accounts', (data) {
+      accounts = [for (final a in data as List) AccountInfo(a as Map)];
+      notifyListeners();
+    });
+    _socket.on('quotes', (data) {
+      for (final j in data as List) {
+        _quote((j as Map)['symbol'] as String).apply(j);
+      }
+      notifyListeners();
+    });
+    _socket.on('state', (data) {
+      final j = data as Map;
+      accountId = j['accountId'] as int;
+      balance = (j['balance'] as num).toDouble();
+      open = _positions(j['positions'] as List);
+      orders = _positions(j['orders'] as List);
+      notifyListeners();
+    });
+    _socket.on('history', (data) {
+      final j = data as Map;
+      closed = _positions(j['items'] as List);
+      summary = {
+        for (final e in (j['summary'] as Map).entries)
+          e.key as String: (e.value as num).toDouble(),
+      };
+      notifyListeners();
+    });
   }
-  static const deposit = 10000.0;
-  final quotes = [
-    Quote('BTCJPY', 7258788, 3814, 0.0062, 0),
-    Quote('BTCUSD', 44920.09, 6.4, 1, 2),
-    Quote('ETHUSD', 1476.84, 1, 1, 2),
-    Quote('XAUUSD', 3618.86, .2, 100, 2),
-    Quote('EURUSD', 1.06954, .00012, 100000, 5),
-    Quote('GBPCAD', 1.83524, .00009, 70000, 5),
-    Quote('USDCAD', 1.43718, .00005, 70000, 5),
-    Quote('USDJPY', 161.597, .062, 620, 3),
-  ];
-  final open = <Position>[], closed = <Position>[];
-  late Quote selected;
-  double lots = .01, balance = deposit;
-  final _random = Random();
-  late final Timer _timer;
-  int _ticks = 0;
 
+  late final io.Socket _socket;
+
+  final quotes = [Quote('BTCUSD', 1, 2), Quote('XAUUSD', 100, 3)];
+  List<Position> open = [], orders = [], closed = [];
+  List<AccountInfo> accounts = [];
+  Map<String, double> summary = {};
+  int? accountId;
+  late Quote selected;
+  double lots = .01, balance = 0;
+
+  bool get connected => _socket.connected;
+  AccountInfo? get account =>
+      accounts.where((a) => a.id == accountId).firstOrNull;
   double get floating => open.fold(0, (s, p) => s + p.profit);
   double get equity => balance + floating;
   double get margin =>
       open.fold(0, (s, p) => s + p.entry * p.lots * p.quote.contract / 500);
 
-  void _tick() {
-    _ticks++;
-    for (final q in quotes) {
-      q.move(q.bid * (1 + (_random.nextDouble() - .5) * .0005));
-      if (_ticks % 10 == 0) {
-        q.candles.add(Candle(q.bid, DateTime.now()));
-        q.candles.removeAt(0);
-      }
-    }
-    notifyListeners();
+  Quote _quote(String symbol) => quotes.firstWhere((q) => q.symbol == symbol);
+
+  List<Position> _positions(List list) => [
+        for (final j in list) Position(j as Map, _quote(j['symbol'] as String)),
+      ];
+
+  /// Returns (data, error). Never queues while offline, so an old tap
+  /// cannot turn into a trade after reconnecting.
+  Future<(Object?, String?)> _request(String event, Map body) {
+    if (!_socket.connected) return Future.value((null, 'offline'));
+    final done = Completer<(Object?, String?)>();
+    _socket.emitWithAck(event, body, ack: (res) {
+      if (done.isCompleted) return;
+      final r = res as Map;
+      done.complete(
+          r['ok'] == true ? (r['data'], null) : (null, r['error'] as String));
+    });
+    return done.future.timeout(
+      const Duration(seconds: 8),
+      onTimeout: () => (null, 'timed out'),
+    );
   }
 
   void select(Quote q) {
@@ -54,23 +123,55 @@ class Market extends ChangeNotifier {
     notifyListeners();
   }
 
-  void trade(bool buy) {
-    open.insert(0, Position(selected, buy, lots));
-    notifyListeners();
+  /// All of these return null on success, otherwise the reason.
+  Future<String?> trade(bool buy,
+          {String type = 'Market', double? price, double? sl, double? tp}) async =>
+      (await _request('order', {
+        'symbol': selected.symbol,
+        'side': buy ? 'buy' : 'sell',
+        'type': type,
+        'lots': lots,
+        'price': price,
+        'sl': sl,
+        'tp': tp,
+      }))
+          .$2;
+
+  Future<String?> close(Position p) async =>
+      (await _request('close', {'id': p.id})).$2;
+
+  Future<String?> closeMany({bool losingOnly = false}) async =>
+      (await _request('closeMany', {'losingOnly': losingOnly})).$2;
+
+  Future<String?> cancel(Position p) async =>
+      (await _request('cancel', {'id': p.id})).$2;
+
+  Future<String?> switchAccount(int id) async {
+    final error = (await _request('switch', {'accountId': id})).$2;
+    return error;
   }
 
-  void close(Position p) {
-    p.exit = p.current;
-    p.closedAt = DateTime.now();
-    balance += p.profit;
-    open.remove(p);
-    closed.insert(0, p);
-    notifyListeners();
+  /// Null when the server could not be reached.
+  Future<List<Candle>?> fetchCandles(String symbol, int minutes) async {
+    final (data, error) =
+        await _request('candles', {'symbol': symbol, 'minutes': minutes});
+    if (error != null) return null;
+    double n(Object? v) => (v as num).toDouble();
+    return [
+      for (final c in data as List)
+        Candle.ohlc(
+          DateTime.fromMillisecondsSinceEpoch(((c as Map)['t'] as num).toInt() * 1000),
+          n(c['o']),
+          n(c['h']),
+          n(c['l']),
+          n(c['c']),
+        ),
+    ];
   }
 
   @override
   void dispose() {
-    _timer.cancel();
+    _socket.dispose();
     super.dispose();
   }
 }

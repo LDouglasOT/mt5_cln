@@ -44,6 +44,8 @@ class _HomePageState extends State<HomePage> {
         2 => TradePage(
           market,
           onMenu: _menu,
+          onNewOrder: () => setState(() => tab = 1),
+          onChart: () => setState(() => tab = 1),
           onDeposit: () {
             /* open your deposit screen */
           },

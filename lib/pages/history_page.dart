@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../components/mt_app_bar.dart';
 import '../models/market.dart';
+import '../models/position.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _blue = Color(0xFF4A90F0);
@@ -22,125 +23,33 @@ class _Trade {
     this.close,
     this.time,
     this.profit, {
+    required this.symbol,
     this.marked = false,
   });
-  final String side, lots, open, close, time, profit;
+  final String side, lots, open, close, time, profit, symbol;
   final bool marked; // orange bar on the left
 }
 
-const _trades = [
-  _Trade(
-    'buy',
-    '0.30',
-    '3 789.494',
-    '3 792.258',
-    '2026.12.07 01:09:05',
-    '354 503',
-  ),
-  _Trade(
-    'sell',
-    '0.20',
-    '4 132.701',
-    '4 131.928',
-    '2026.10.05 17:46:07',
-    '61 958',
-  ),
-  _Trade(
-    'buy',
-    '0.15',
-    '3 645.858',
-    '3 643.862',
-    '2026.12.04 12:26:25',
-    '-129 017',
-  ),
-  _Trade(
-    'buy',
-    '0.15',
-    '3 647.577',
-    '3 645.329',
-    '2026.12.04 12:25:04',
-    '-145 306',
-    marked: true,
-  ),
-  _Trade(
-    'sell',
-    '0.10',
-    '4 182.409',
-    '4 214.987',
-    '2026.10.02 12:30:01',
-    '-1 308 567',
-    marked: true,
-  ),
-  _Trade(
-    'buy',
-    '0.10',
-    '4 161.241',
-    '4 170.103',
-    '2026.10.01 07:20:22',
-    '345 045',
-    marked: true,
-  ),
-  _Trade(
-    'sell',
-    '0.10',
-    '4 186.863',
-    '4 206.102',
-    '2026.10.12 00:14:15',
-    '-789 121',
-  ),
-  _Trade(
-    'sell',
-    '0.10',
-    '4 191.604',
-    '4 196.835',
-    '2026.10.09 17:51:48',
-    '-214 559',
-    marked: true,
-  ),
-  _Trade(
-    'buy',
-    '0.10',
-    '3 682.304',
-    '3 675.422',
-    '2026.11.19 15:56:10',
-    '-293 923',
-    marked: true,
-  ),
-  _Trade(
-    'buy',
-    '0.10',
-    '3 677.399',
-    '3 673.741',
-    '2026.11.19 15:59:14',
-    '-156 229',
-    marked: true,
-  ),
-  _Trade(
-    'buy',
-    '0.10',
-    '3 673.666',
-    '3 687.288',
-    '2026.11.19 16:41:00',
-    '573 120',
-  ),
-  _Trade(
-    'sell',
-    '0.10',
-    '3 688.264',
-    '3 688.530',
-    '2026.11.19 16:56:41',
-    '-11 361',
-  ),
-];
+/// -2823452.5 -> "-2 823 452.50"
+String _spaced(double v, [int digits = 2]) => v
+    .toStringAsFixed(digits)
+    .replaceAll(RegExp(r'(?<=\d)(?=(\d{3})+\.)'), ' ');
 
-const _summary = [
-  ('Profit:', '-2 823 452'),
-  ('Deposit', '26 561 907'),
-  ('Withdrawal:', '-23 737 590'),
-  ('Swap:', '0'),
-  ('Commission:', '0'),
-  ('Balance:', '865'),
-];
+_Trade _toTrade(Position p) {
+  final t = p.closedAt!;
+  String two(int v) => '$v'.padLeft(2, '0');
+  return _Trade(
+    p.buy ? 'buy' : 'sell',
+    p.lots.toStringAsFixed(2),
+    _spaced(p.entry, p.quote.digits),
+    _spaced(p.current, p.quote.digits),
+    '${t.year}.${two(t.month)}.${two(t.day)} '
+        '${two(t.hour)}:${two(t.minute)}:${two(t.second)}',
+    _spaced(p.profit),
+    symbol: '${p.quote.symbol}m',
+    marked: p.bot,
+  );
+}
 
 TextStyle _style(
   double size, [
@@ -157,7 +66,7 @@ TextStyle _style(
 class HistoryPage extends StatefulWidget {
   const HistoryPage(this.market, {super.key, this.onMenu});
 
-  // Kept so existing callers don't break. The rows use the screenshot values.
+  // Closed trades come from the server's database.
   final Market market;
   final VoidCallback? onMenu;
 
@@ -204,7 +113,8 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget _page() {
-    final trades = _reversed ? _trades.reversed.toList() : _trades;
+    final all = [for (final p in widget.market.closed) _toTrade(p)];
+    final trades = _reversed ? all.reversed.toList() : all;
 
     return DefaultTabController(
       length: 3,
@@ -253,7 +163,17 @@ class _HistoryPageState extends State<HistoryPage> {
     ),
     child: Column(
       children: [
-        for (final (label, value) in _summary)
+        for (final (label, value) in [
+          for (final (label, key) in const [
+            ('Profit:', 'profit'),
+            ('Deposit', 'deposit'),
+            ('Withdrawal:', 'withdrawal'),
+            ('Swap:', 'swap'),
+            ('Commission:', 'commission'),
+            ('Balance:', 'balance'),
+          ])
+            (label, _spaced(widget.market.summary[key] ?? 0)),
+        ])
           SizedBox(
             height: 38,
             child: Row(
@@ -264,7 +184,10 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
                 Text(
                   value,
-                  style: _style(23, label == 'Profit:' ? _red : _white),
+                  style: _style(
+                    23,
+                    label == 'Profit:' && value.startsWith('-') ? _red : _white,
+                  ),
                 ),
               ],
             ),
@@ -297,7 +220,7 @@ class _HistoryPageState extends State<HistoryPage> {
               TextSpan(
                 style: _style(32),
                 children: [
-                  const TextSpan(text: 'XAUUSDm, '),
+                  TextSpan(text: '${t.symbol}, '),
                   TextSpan(
                     text: '${t.side} ${t.lots}',
                     style: TextStyle(

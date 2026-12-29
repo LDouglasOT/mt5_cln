@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 import '../components/mt_app_bar.dart';
@@ -6,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/market.dart';
+import '../models/quote.dart';
 
 const _white = Color(0xFFFFFFFF);
 const _grey = Color(0xFF8E9196);
@@ -20,42 +20,26 @@ enum _Coin { btc, gold, bch, eurUsd, usdCad, usdJpy }
 /// A price split the way it is drawn: small digits, big digits, raised digit.
 typedef _Price = (String, String, String);
 
-final _random = math.Random();
-
-/// One instrument. Prices are whole numbers of points, so nothing drifts.
-/// The movement is simulated; feed real ticks into [move] when you have them.
+/// A server quote expressed in whole points, the way the rows draw it.
 class _Quote {
-  _Quote(
-    this.digits,
-    this.bid,
-    this.spread,
-    int change,
-    this.low,
-    this.high,
-    this.step,
-    this.time, {
-    required this.rising,
-  }) : open = bid - change;
+  _Quote(this.source);
+  final Quote source;
 
-  final int digits, spread, step, open;
-  int bid, low, high;
-  String time;
-  bool rising; // direction of the last tick, sets the price colour
-
-  int get ask => bid + spread;
-  int get change => bid - open;
-  double get percent => change / open * 100;
-
-  void move() {
-    var delta = _random.nextInt(step * 2 + 1) - step;
-    if (delta == 0) delta = 1;
-    bid += delta;
-    rising = delta > 0;
-    low = math.min(low, bid);
-    high = math.max(high, bid);
-    final n = DateTime.now();
+  int _points(double v) => (v * math.pow(10, digits)).round();
+  int get digits => source.digits;
+  int get bid => _points(source.bid);
+  int get ask => _points(source.ask);
+  int get spread => ask - bid;
+  int get low => _points(source.low);
+  int get high => _points(source.high);
+  int get change => source.open == 0 ? 0 : bid - _points(source.open);
+  double get percent => source.change;
+  bool get rising => source.rising;
+  String get time {
+    final t = source.time;
+    if (t == null) return '--:--:--';
     String two(int v) => '$v'.padLeft(2, '0');
-    time = '${two(n.hour)}:${two(n.minute)}:${two(n.second)}';
+    return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
   }
 
   String text(int points) =>
@@ -84,88 +68,9 @@ class _Row {
   final bool dim; // grey symbol name
 }
 
-// Starting values are the ones in the screenshot.
-final _btc = _Quote(
-  2,
-  4671652,
-  640,
-  -125608,
-  4606699,
-  4809084,
-  350,
-  '17:35:58',
-  rising: true,
-);
-final _gold = _Quote(
-  3,
-  3602094,
-  200,
-  -4053,
-  3567805,
-  3613634,
-  120,
-  '17:35:57',
-  rising: false,
-);
-final _bch = _Quote(
-  2,
-  17285,
-  1500,
-  -437,
-  17107,
-  17729,
-  6,
-  '17:35:21',
-  rising: true,
-);
-final _eurUsd = _Quote(
-  5,
-  106747,
-  6,
-  -278,
-  106633,
-  107028,
-  4,
-  '17:35:55',
-  rising: false,
-);
-final _usdCad = _Quote(
-  5,
-  143639,
-  16,
-  187,
-  143421,
-  144041,
-  5,
-  '17:35:56',
-  rising: false,
-);
-final _usdJpy = _Quote(
-  3,
-  161716,
-  10,
-  110,
-  161506,
-  161944,
-  7,
-  '17:35:58',
-  rising: true,
-);
-
-final _rows = [
-  _Row(_Coin.btc, 'BTCUSDm', _btc),
-  _Row(_Coin.gold, 'XAUUSDm', _gold),
-  _Row(_Coin.bch, 'BCHUSDm', _bch, dim: true),
-  _Row(_Coin.gold, 'XAUUSD247m', _gold),
-  _Row(_Coin.eurUsd, 'EURUSDm', _eurUsd),
-  _Row(_Coin.usdCad, 'USDCADm', _usdCad),
-  _Row(_Coin.usdJpy, 'USDJPYm', _usdJpy),
-];
-
 class QuotesPage extends StatefulWidget {
   const QuotesPage(this.market, {super.key, this.onMenu});
 
-  // Kept so existing callers don't break. The quotes are simulated here.
   final Market market;
   final VoidCallback? onMenu;
 
@@ -174,26 +79,12 @@ class QuotesPage extends StatefulWidget {
 }
 
 class _QuotesPageState extends State<QuotesPage> {
-  late final Timer _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(milliseconds: 350), (_) {
-      setState(() {
-        // A few instruments tick each time, like a real feed.
-        for (final q in [_btc, _gold, _bch, _eurUsd, _usdCad, _usdJpy]) {
-          if (_random.nextDouble() < .45) q.move();
-        }
-      });
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
+  List<_Row> get _rows => [
+    for (final q in widget.market.quotes)
+      q.symbol == 'BTCUSD'
+          ? _Row(_Coin.btc, 'BTCUSDm', _Quote(q))
+          : _Row(_Coin.gold, 'XAUUSDm', _Quote(q)),
+  ];
 
   @override
   Widget build(BuildContext context) {

@@ -14,17 +14,10 @@ class AccountsPage extends StatelessWidget {
   final Market market;
   final ValueChanged<int>? onTab;
 
-  // Sample accounts: (name, number, balance).
-  static const _others = [
-    ('Gold Flipping', '10000002', '245 906.12 USD'),
-    ('Kareem Main', '10000003', '35 616.48 USD'),
-    ('Lailah fx ❤️', '10000004', '49 099 UGX'),
-    ('Kabejja', '10000005', '0 UGX'),
-    ('Practice account', '10000006', '0 USD'),
-  ];
-
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: market,
+    builder: (context, _) => AnnotatedRegion<SystemUiOverlayStyle>(
     value: SystemUiOverlayStyle.light,
     child: Material(
       color: const Color(0xFF000000),
@@ -38,7 +31,13 @@ class AccountsPage extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(11, 8, 11, 8),
                   children: [
                     _main(),
-                    for (final a in _others) _account(a.$1, a.$2, a.$3),
+                    for (final a in market.accounts)
+                      if (a.id != market.accountId)
+                        GestureDetector(
+                          onTap: () => market.switchAccount(a.id),
+                          child: _account(
+                              a.name, a.number, '${money(a.balance)} USD'),
+                        ),
                   ],
                 ),
               ),
@@ -48,6 +47,7 @@ class AccountsPage extends StatelessWidget {
         ),
       ),
     ),
+  ),
   );
 
   Widget _icon(
@@ -115,11 +115,11 @@ class AccountsPage extends StatelessWidget {
       children: [
         const BrokerBadge(size: 37, radius: 8),
         const SizedBox(height: 8),
-        _text('New Hope 🏜️', 13.5, _white, FontWeight.w700),
+        _text(market.account?.name ?? 'Connecting…', 13.5, _white, FontWeight.w700),
         const SizedBox(height: 6),
         _text('Demo Broker', 11, const Color(0xFF5B9DF9)),
         const SizedBox(height: 7),
-        _number('10000001'),
+        _number(market.account?.number ?? '—'),
         _text('Demo account, Hedge'),
         Row(
           children: [

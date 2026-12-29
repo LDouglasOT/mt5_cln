@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../components/mt_app_bar.dart';
 import '../models/market.dart';
+import '../models/position.dart';
 import '../utils/format.dart';
 import 'indicators_page.dart';
 
@@ -23,6 +24,8 @@ const _frames = {
   'H4': 240, 'D1': 1440, 'W1': 10080, 'MN': 43200,
 };
 const _names = {
+  'BTCUSD': 'Bitcoin vs US Dollar',
+  'XAUUSD': 'Gold vs US Dollar',
   'EURUSD': 'Euro vs US Dollar',
   'GBPUSD': 'Great Britain Pound vs US Dollar',
   'USDCHF': 'US Dollar vs Swiss Franc',
@@ -43,15 +46,6 @@ class _Candle {
   double high, low, close;
 }
 
-/// An open trade or pending order drawn on the chart.
-class _Order {
-  _Order(this.symbol, this.type, this.lots, this.price, this.sl, this.tp);
-  final String symbol, type; // 'Buy', 'Sell' or a pending type
-  final double lots, price;
-  final double? sl, tp;
-  bool get pending => type != 'Buy' && type != 'Sell';
-}
-
 class _Line {
   const _Line(this.price, this.label, this.color, {this.solid = false, this.tag = false});
   final double price;
@@ -68,25 +62,11 @@ class _Scale {
   double price(double y) => hi - (y - 4) / (h - 7) * (hi - lo);
 }
 
-/// Simulated history that ends at the live bid. Swap for real candles if you have them.
-List<_Candle> _history(String key, int slot, double bid, int minutes) {
-  final rnd = math.Random(key.hashCode);
-  final size = bid * .0006 * math.sqrt(minutes / 60);
-  final out = <_Candle>[];
-  var close = bid;
-  for (var i = 0; i < 400; i++) {
-    final open = close + (rnd.nextDouble() - .5) * 2 * size;
-    out.add(_Candle(
-      slot - i,
-      open,
-      math.max(open, close) + rnd.nextDouble() * size * .8,
-      math.min(open, close) - rnd.nextDouble() * size * .8,
-      close,
-    ));
-    close = open;
-  }
-  return out.reversed.toList();
-}
+/// Seconds since the epoch on the local wall clock.
+int _localSeconds(DateTime n) =>
+    DateTime.utc(n.year, n.month, n.day, n.hour, n.minute, n.second)
+        .millisecondsSinceEpoch ~/
+    1000;
 
 class ChartPage extends StatefulWidget {
   const ChartPage(this.market, {super.key, this.onMenu, this.onSheet});
@@ -103,7 +83,7 @@ class ChartPage extends StatefulWidget {
 class _ChartPageState extends State<ChartPage> {
   // Static, so the chart survives switching tabs.
   static final _cache = <String, List<_Candle>>{};
-  static final _orders = <_Order>[];
+  static final _fetchedAt = <String, DateTime>{};
   static String _frame = 'M5';
   static bool _priceBar = true;
 
@@ -118,8 +98,6 @@ class _ChartPageState extends State<ChartPage> {
 
   // Zoom and view state, kept across tab switches.
   static double _step = 8.1, _zoom = 1, _offset = 0;
-  static final _shownBid = <String, double>{};
-  static final _shownAt = <String, DateTime>{};
 
   double _bid = 0, _ask = 0, _startStep = 8.1;
   bool _crossOn = false;
@@ -142,20 +120,23 @@ class _ChartPageState extends State<ChartPage> {
     super.dispose();
   }
 
-  /// The simulated market jumps too fast for real candles, so the chart moves
-  /// towards it at most once a second, by about a tenth of a pip.
-  double _calm(String symbol, double target) {
-    final now = DateTime.now();
-    final last = _shownBid[symbol];
-    if (last != null &&
-        now.difference(_shownAt[symbol]!) < const Duration(seconds: 1)) {
-      return last;
+  /// Reloads a chart from the server, at most every 30 seconds.
+  Future<void> _load(String key, String symbol, int minutes) async {
+    final last = _fetchedAt[key];
+    if (!market.connected ||
+        (last != null &&
+            DateTime.now().difference(last) < const Duration(seconds: 30))) {
+      return;
     }
-    final most = target * .000008;
-    final next =
-        last == null ? target : last + (target - last).clamp(-most, most);
-    _shownAt[symbol] = now;
-    return _shownBid[symbol] = next;
+    _fetchedAt[key] = DateTime.now();
+    final rows = await market.fetchCandles(symbol, minutes);
+    if (rows == null || rows.isEmpty) return;
+    _cache[key] = [
+      for (final r in rows)
+        _Candle(_localSeconds(r.time) ~/ (minutes * 60), r.open, r.high, r.low,
+            r.close),
+    ];
+    if (mounted) setState(() {});
   }
 
   Future<void> _typeLots() async {
@@ -194,13 +175,11 @@ class _ChartPageState extends State<ChartPage> {
     });
   }
 
-  void _trade(bool buy) {
-    final q = market.selected;
-    market.trade(buy);
-    _orders.add(_Order(q.symbol, buy ? 'Buy' : 'Sell', market.lots.toDouble(),
-        buy ? _ask : _bid, _sl, _tp));
+  Future<void> _trade(bool buy) async {
+    final sl = _sl, tp = _tp;
     _sl = _tp = null;
-    _popup(buy ? 'Buy' : 'Sell', 'done');
+    final error = await market.trade(buy, sl: sl, tp: tp);
+    if (mounted) _popup(buy ? 'Buy' : 'Sell', error ?? 'done');
   }
 
   void _setSheet(bool open) {
@@ -225,45 +204,33 @@ class _ChartPageState extends State<ChartPage> {
     });
   }
 
-  void _send() {
+  Future<void> _send() async {
     final price = _pending;
     if (price == null) {
       // Market execution: the Sell and Buy buttons place the trade.
       setState(() => _priceBar = true);
       return;
     }
-    final q = market.selected;
-    final valid = switch (_type) {
-      'Buy Limit' => price < _ask,
-      'Sell Limit' => price > _bid,
-      'Buy Stop' => price > _ask,
-      _ => price < _bid,
-    };
-    if (valid) {
-      _orders.add(_Order(
-          q.symbol, _type, market.lots.toDouble(), price, _sl, _tp));
-    }
-    _popup(_type, valid ? 'placed' : 'invalid price');
-    if (valid) _setSheet(false);
-  }
-
-  double _profit(_Order o) {
-    final now = o.type == 'Buy' ? _bid : _ask;
-    final raw = (o.type == 'Buy' ? now - o.price : o.price - now) *
-        o.lots *
-        100000;
-    return o.symbol.startsWith('USD') ? raw / now : raw;
+    final type = _type;
+    final error = await market.trade(type.startsWith('Buy'),
+        type: type, price: price, sl: _sl, tp: _tp);
+    if (!mounted) return;
+    _popup(type, error ?? 'placed');
+    if (error == null) _setSheet(false);
   }
 
   List<_Line> _lines() {
     final out = <_Line>[];
-    for (final o in _orders.where((o) => o.symbol == market.selected.symbol)) {
-      var label = '${o.type.toUpperCase()} ${money(o.lots)}';
-      if (!o.pending && !_sheet) {
-        final p = _profit(o);
+    for (final o in [...market.open, ...market.orders]
+        .where((o) => o.quote.symbol == market.selected.symbol)) {
+      final pending = market.orders.contains(o);
+      var label =
+          '${(pending ? o.type : (o.buy ? 'Buy' : 'Sell')).toUpperCase()} ${money(o.lots)}';
+      if (!pending && !_sheet) {
+        final p = o.profit;
         label += ',  ${p >= 0 ? '+' : ''}${p.toStringAsFixed(2)} USD';
       }
-      out.add(_Line(o.price, label, _sheet ? _grey : _blue, tag: !_sheet));
+      out.add(_Line(o.entry, label, _sheet ? _grey : _blue, tag: !_sheet));
       if (o.sl != null) out.add(_Line(o.sl!, 'SL', _red));
       if (o.tp != null) out.add(_Line(o.tp!, 'TP', _teal));
     }
@@ -280,8 +247,8 @@ class _ChartPageState extends State<ChartPage> {
   Widget build(BuildContext context) {
     final q = market.selected;
     final quotes = market.quotes.toList();
-    final bid = _bid = _calm(q.symbol, q.bid.toDouble());
-    final ask = _ask = bid + q.ask.toDouble() - q.bid.toDouble();
+    final bid = _bid = q.bid;
+    final ask = _ask = q.ask;
     final minutes = _frames[_frame]!;
 
     if (_lastBid != 0 && bid != _lastBid) {
@@ -293,28 +260,29 @@ class _ChartPageState extends State<ChartPage> {
     _lastBid = bid;
     _lastAsk = ask;
 
-    final n = DateTime.now();
-    final seconds = DateTime.utc(
-                n.year, n.month, n.day, n.hour, n.minute, n.second)
-            .millisecondsSinceEpoch ~/
-        1000;
+    final seconds = _localSeconds(DateTime.now());
     final slot = seconds ~/ (minutes * 60);
 
     final key = '${q.symbol} $_frame';
+    _load(key, q.symbol, minutes);
     var candles = _cache[key];
-    if (candles == null || slot - candles.last.slot > 400) {
-      candles = _cache[key] = _history(key, slot, bid, minutes);
+    if (candles == null || candles.isEmpty) {
+      // Placeholder until the server's history arrives.
+      candles = [_Candle(slot, bid, bid, bid, bid)];
+      if (bid > 0) _cache[key] = candles;
     }
-    while (candles.last.slot < slot) {
-      final c = candles.last.close;
-      candles.add(_Candle(candles.last.slot + 1, c, c, c, c));
-      candles.removeAt(0);
+    if (q.live && bid > 0) {
+      // Weekly and monthly candles only update; the server opens new ones.
+      if (candles.last.slot < slot && minutes < 10080) {
+        candles.add(_Candle(slot, bid, bid, bid, bid));
+        if (candles.length > 400) candles.removeAt(0);
+      }
+      final live = candles.last;
+      live
+        ..close = bid
+        ..high = math.max(live.high, bid)
+        ..low = math.min(live.low, bid);
     }
-    final live = candles.last;
-    live
-      ..close = bid
-      ..high = math.max(live.high, bid)
-      ..low = math.min(live.low, bid);
     final data = candles; // non-null inside the layout closure
 
     final left = (slot + 1) * minutes * 60 - seconds;
@@ -360,8 +328,9 @@ class _ChartPageState extends State<ChartPage> {
                   var lo = math.min(
                       bid, shown.map((c) => c.low).reduce(math.min));
                   if (hi == lo) {
-                    hi += hi * .001;
-                    lo -= lo * .001;
+                    final pad = math.max(hi * .001, 1.0);
+                    hi += pad;
+                    lo -= pad;
                   }
                   // Squeeze the prices towards the middle line, or stretch them.
                   final mid = (hi + lo) / 2, half = (hi - lo) / 2 / _zoom;
@@ -431,13 +400,13 @@ class _ChartPageState extends State<ChartPage> {
                           _step = 8.1;
                           _offset = 0;
                         }),
-                        // Long press a line to remove it from the chart.
+                        // Long press a pending order line to cancel it.
                         onLongPressStart: (d) {
-                          for (final o in _orders.reversed) {
-                            if (o.symbol == q.symbol &&
-                                (scale.y(o.price) - d.localPosition.dy).abs() <
+                          for (final o in market.orders.reversed) {
+                            if (o.quote.symbol == q.symbol &&
+                                (scale.y(o.entry) - d.localPosition.dy).abs() <
                                     14) {
-                              setState(() => _orders.remove(o));
+                              market.cancel(o);
                               break;
                             }
                           }
@@ -862,7 +831,11 @@ class _ChartPainter extends CustomPainter {
     // Keep time labels about the same distance apart at any zoom.
     final every = math.max(4, (97 / step / 4).round() * 4);
     for (var i = -(60 / step).ceil(); x(i) < w + 40; i++) {
-      final slot = shown.first.slot + i;
+      final slot = i < 0
+          ? shown.first.slot + i
+          : i < shown.length
+              ? shown[i].slot
+              : shown.last.slot + i - shown.length + 1;
       if (slot % (every ~/ 4) == 0 && x(i) >= 0 && x(i) <= w) {
         _dashed(canvas, Offset(x(i), 0), Offset(x(i), h));
       }
