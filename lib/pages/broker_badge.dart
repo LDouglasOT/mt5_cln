@@ -1,12 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Placeholder logo. Swap in your own brand's asset here.
+/// The account's image from the admin panel, or a placeholder without one.
 class BrokerBadge extends StatelessWidget {
-  const BrokerBadge({super.key, required this.size, this.radius = 0});
+  const BrokerBadge({super.key, required this.size, this.radius = 0, this.imageUrl});
   final double size, radius;
+  final String? imageUrl;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => imageUrl == null
+      ? _placeholder()
+      : ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: Image.network(
+            imageUrl!,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, _, _) => _placeholder(),
+          ),
+        );
+
+  Widget _placeholder() => Container(
         width: size,
         height: size,
         alignment: Alignment.center,

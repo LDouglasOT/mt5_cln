@@ -19,9 +19,17 @@ class AccountInfo {
       : id = j['id'] as int,
         name = j['name'] as String,
         number = j['number'] as String,
+        broker = j['broker'] as String? ?? 'Demo Broker',
+        server = j['server'] as String? ?? 'Demo-Server',
+        mode = j['mode'] as String? ?? 'Hedge',
+        // The version makes the app load a changed image instead of its cached copy.
+        imageUrl = (j['image'] as int? ?? 0) == 0
+            ? null
+            : '$serverUrl/account-images/${j['id']}?v=${j['image']}',
         balance = (j['balance'] as num).toDouble();
   final int id;
-  final String name, number;
+  final String name, number, broker, server, mode;
+  final String? imageUrl;
   final double balance;
 }
 

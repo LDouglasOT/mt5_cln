@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'components/demo_banner.dart';
 import 'pages/home_page.dart';
 import 'utils/theme.dart';
 

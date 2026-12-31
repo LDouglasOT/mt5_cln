@@ -35,8 +35,7 @@ class AccountsPage extends StatelessWidget {
                       if (a.id != market.accountId)
                         GestureDetector(
                           onTap: () => market.switchAccount(a.id),
-                          child: _account(
-                              a.name, a.number, '${money(a.balance)} USD'),
+                          child: _account(a),
                         ),
                   ],
                 ),
@@ -99,10 +98,10 @@ class AccountsPage extends StatelessWidget {
     style: TextStyle(color: color, fontSize: size, fontWeight: weight),
   );
 
-  Widget _number(String number) => Row(
+  Widget _number(String number, String server) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      _text('$number — Demo-Server'),
+      _text('$number — $server'),
       const SizedBox(width: 5),
       const Icon(Icons.info_outline, color: _grey, size: 12),
     ],
@@ -113,14 +112,14 @@ class AccountsPage extends StatelessWidget {
     decoration: _box,
     child: Column(
       children: [
-        const BrokerBadge(size: 37, radius: 8),
+        BrokerBadge(size: 37, radius: 8, imageUrl: market.account?.imageUrl),
         const SizedBox(height: 8),
         _text(market.account?.name ?? 'Connecting…', 13.5, _white, FontWeight.w700),
         const SizedBox(height: 6),
-        _text('Demo Broker', 11, const Color(0xFF5B9DF9)),
+        _text(market.account?.broker ?? '—', 11, const Color(0xFF5B9DF9)),
         const SizedBox(height: 7),
-        _number(market.account?.number ?? '—'),
-        _text('Demo account, Hedge'),
+        _number(market.account?.number ?? '—', market.account?.server ?? '—'),
+        _text('Demo account, ${market.account?.mode ?? 'Hedge'}'),
         Row(
           children: [
             _icon(Icons.qr_code, 'QR code', 18),
@@ -152,23 +151,23 @@ class AccountsPage extends StatelessWidget {
     ),
   );
 
-  Widget _account(String name, String number, String balance) => Container(
+  Widget _account(AccountInfo a) => Container(
     margin: const EdgeInsets.only(top: 9),
     padding: const EdgeInsets.fromLTRB(13, 9, 13, 9),
     decoration: _box,
     child: Row(
       children: [
-        const BrokerBadge(size: 32),
+        BrokerBadge(size: 32, imageUrl: a.imageUrl),
         const SizedBox(width: 11),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _text(name, 11.5, _white, FontWeight.w700),
+              _text(a.name, 11.5, _white, FontWeight.w700),
               const SizedBox(height: 5),
-              _number(number),
+              _number(a.number, a.server),
               const SizedBox(height: 4),
-              _text('$balance, Hedging'),
+              _text('${money(a.balance)} USD, ${a.mode == 'Hedge' ? 'Hedging' : a.mode}'),
             ],
           ),
         ),

@@ -23,6 +23,8 @@ void showAppMenu(BuildContext context, Market market, {ValueChanged<int>? onTab}
       child: _Menu(
         name: market.account?.name ?? 'Connecting…',
         number: market.account?.number ?? '—',
+        server: market.account?.server ?? '—',
+        imageUrl: market.account?.imageUrl,
         onTrade: () {
           Navigator.pop(menuContext);
           onTab?.call(2);
@@ -41,10 +43,13 @@ class _Menu extends StatelessWidget {
   const _Menu({
     required this.name,
     required this.number,
+    required this.server,
+    required this.imageUrl,
     required this.onTrade,
     required this.onAccounts,
   });
-  final String name, number;
+  final String name, number, server;
+  final String? imageUrl;
   final VoidCallback onTrade, onAccounts;
 
   static const _white = Color(0xFFFFFFFF);
@@ -100,7 +105,7 @@ class _Menu extends StatelessWidget {
                     child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const BrokerBadge(size: 30),
+                          BrokerBadge(size: 30, imageUrl: imageUrl),
                           const SizedBox(width: 22),
                           Expanded(
                             child: Column(
@@ -108,7 +113,7 @@ class _Menu extends StatelessWidget {
                               children: [
                                 Text(name,
                                     style: TextStyle(color: _white, fontSize: 13)),
-                                Text('$number - Demo-Server',
+                                Text('$number - $server (Demo)',
                                     style: TextStyle(
                                         color: Color(0xFF9A9DA3), fontSize: 11)),
                                 const SizedBox(height: 14),
