@@ -65,13 +65,13 @@ class Market extends ChangeNotifier {
       final j = data as Map;
       accountId = j['accountId'] as int;
       balance = (j['balance'] as num).toDouble();
-      open = _positions(j['positions'] as List);
-      orders = _positions(j['orders'] as List);
+      open = _positions((j['positions'] as List?) ?? []);
+      orders = _positions((j['orders'] as List?) ?? []);
       notifyListeners();
     });
     _socket.on('history', (data) {
       final j = data as Map;
-      closed = _positions(j['items'] as List);
+      closed = _positions((j['items'] as List?) ?? []);
       summary = {
         for (final e in (j['summary'] as Map).entries)
           e.key as String: (e.value as num).toDouble(),
@@ -98,10 +98,16 @@ class Market extends ChangeNotifier {
   double get margin =>
       open.fold(0, (s, p) => s + p.entry * p.lots * p.quote.contract / 500);
 
-  Quote _quote(String symbol) => quotes.firstWhere((q) => q.symbol == symbol);
+  Quote _quote(String symbol) {
+    final s = symbol.replaceAll(RegExp(r'm$'), '');
+    return quotes.firstWhere((q) => q.symbol == s || q.symbol == symbol,
+        orElse: () => quotes.first);
+  }
 
   List<Position> _positions(List list) => [
-        for (final j in list) Position(j as Map, _quote(j['symbol'] as String)),
+        for (final j in list)
+          if (j is Map && j['symbol'] != null)
+            Position(j, _quote(j['symbol'] as String)),
       ];
 
   /// Returns (data, error). Never queues while offline, so an old tap
